@@ -1,0 +1,38 @@
+name: Feature proposal
+description: Propose a change to a HalluciForge tool or workflow.
+body:
+  - type: textarea
+    id: use-case
+    attributes:
+      label: Use case
+      description: Who needs this, what are they trying to do, and where does the current workflow fall short?
+    validations:
+      required: true
+  - type: textarea
+    id: contract
+    attributes:
+      label: Inputs and outputs
+      description: Name the tool or entry point. Give a small synthetic input and the expected output. Include any new fields, limits and errors.
+    validations:
+      required: true
+  - type: textarea
+    id: offline
+    attributes:
+      label: Offline operation
+      description: How will this work locally without network access, credentials or paid services? What happens when optional integrations are unavailable?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence and limitations
+      description: What does the caller report, what can the tool check locally, and what must remain unverified? How should missing or conflicting reports appear?
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance tests
+      description: Give concrete pass conditions for a normal case and an edge case. Use fictional data and include a second domain if the feature applies across domains.
+    validations:
+      required: true
