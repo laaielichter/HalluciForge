@@ -40,7 +40,7 @@ Twenty-one tools share one pure core across SDK, CLI and experimental legacy std
 | `hf_feasibility` | Separate criterion estimates, confidence, unknowns and blockers without a truth score. |
 | `hf_route` | Choose a compact sequence of tools for an explicit research goal. |
 | `hf_preflight` | Review declared workflow side effects and risks; advisory only, no execution or authority grant. |
-| `hf_feedback` | Compute Brier score and a bounded calibration suggestion from labeled predictions. |
+| [`hf_feedback`](#calibration-and-brier-score) | Compute Brier score and a bounded calibration suggestion from labeled predictions. |
 | `hf_benchmark` | Compare paired candidate and baseline labels against supplied expected outcomes. |
 
 The expansion provides bounded hypothesis generation, abductive reasoning, cross-domain transfer, provenance, verification and falsification triage, novelty, feasibility, advisory workflow checks, calibration and paired evaluation. Caller-supplied reports are never authenticated by the engine. No network or code is executed; preflight does not grant authorization. `npm run benchmark` runs a synthetic comparison, not a performance or superiority claim.
@@ -56,6 +56,30 @@ node src/cli.mjs mcp
 For MCP clients configure the command `node` with arguments `["/absolute/path/to/HalluciForge/src/cli.mjs","mcp"]`. Experimental legacy protocol (2025-11-25 and earlier); client conformance and modern protocol support are not yet established. Client registry listing is not implied by npm availability.
 
 SDK: `import { run } from "./src/core.mjs";` then `run("hf_capture", input)`. Pass returned dossier into the next call; the server does not retain state.
+
+### Calibration and Brier score
+
+**Calibration** asks how often an event happens when you give it a particular probability. Across many predictions of 80%, you would expect the event to happen about 80% of the time.
+
+The **Brier score** for binary predictions is the mean squared difference between each probability and its outcome (`true` = 1, `false` = 0). Lower is better. Consider two synthetic predictions:
+
+| Event | Prediction | Outcome | Squared error |
+| --- | ---: | --- | ---: |
+| The train arrives on time | 0.8 | `true` | (0.8 − 1)² = 0.04 |
+| The build passes | 0.4 | `false` | (0.4 − 0)² = 0.16 |
+
+The score is **(0.04 + 0.16) / 2 = 0.10**. Try the same cases with `hf_feedback` from a checkout:
+
+```sh
+node src/cli.mjs hf_feedback <<'JSON'
+{"cases":[
+  {"id":"train","prediction":0.8,"outcome":true},
+  {"id":"build","prediction":0.4,"outcome":false}
+]}
+JSON
+```
+
+Look for `"brier":0.1`. Two cases illustrate the calculation but cannot establish calibration. The caller supplies the labels. Check any suggested offset on held-out data before using it.
 
 ### A negative control: what should stay the same?
 
