@@ -88,6 +88,9 @@ The [paired scorer](https://github.com/laaielichter/HalluciForge/pull/6) is an i
 An opt-in `hf_provenance` link records the declared claim ID, source ID, relation, and exact excerpt. Identical assertions share one stable link ID and duplicates are collapsed; opposing or unknown relations remain separate. Link IDs fingerprint the assertion tuple, not the underlying source or claim content. The caller supplies links; the tool never infers, verifies, or authorizes them. Ordinary calls without `includeLinks` keep the existing response shape.
 
 ## Trust boundaries
+See [the digest examples](https://github.com/laaielichter/HalluciForge/blob/main/docs/digests.md)
+for byte identity and declared experiment criteria.
+
 Reported support is not truth. Caller-supplied identity and source are not authenticated; distinct observer labels do not establish actual independence. Every assessment returns verified:false. No autonomous high-risk experiments. Use qualified review where necessary. Hypothesis comparison is only comparable under identical declared tests; it does not establish experimental comparability or novelty.
 
 ## Related projects
