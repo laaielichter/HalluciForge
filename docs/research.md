@@ -9,4 +9,6 @@ Our original approach is a portable stateless dossier with explicit negative evi
 
 ## Expansion design
 
+The [preflight walkthrough](preflight.md) shows how to interpret an advisory result before a local write.
+
 Research references: [Co-Scientist](https://deepmind.google/blog/co-scientist-a-multi-agent-ai-partner-to-accelerate-research/), [AI Scientist v2](https://github.com/SakanaAI/AI-Scientist-v2), [Robin](https://github.com/Future-House/robin), [MCP 2026-07-28](https://blog.modelcontextprotocol.io/posts/2026-07-28/). The implementation is an original deterministic, advisory workflow using caller-supplied data; no competitor runtime or code was used. Modern MCP conformance and real-client evaluation remain open. No source authentication or actual experiment execution occurs.
