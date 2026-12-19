@@ -57,6 +57,25 @@ For MCP clients configure the command `node` with arguments `["/absolute/path/to
 
 SDK: `import { run } from "./src/core.mjs";` then `run("hf_capture", input)`. Pass returned dossier into the next call; the server does not retain state.
 
+### Find a tool and its input schema
+
+From a checkout, list the tool catalog with `node src/cli.mjs tools`. The
+command returns a JSON array. Find a tool by `name` and read its
+`inputSchema` to see which fields and types it accepts. For example, to
+print only the schema for `hf_capture` without installing another tool:
+
+```sh
+node src/cli.mjs tools | node --input-type=module -e '
+import { readFileSync } from "node:fs";
+const catalog = JSON.parse(readFileSync(0, "utf8"));
+const { inputSchema } = catalog.find((tool) => tool.name === "hf_capture");
+console.log(JSON.stringify(inputSchema, null, 2));
+'
+```
+
+This reads the local catalog; it does not run the tool, fetch sources or verify
+anything about the caller's evidence.
+
 ### A negative control: what should stay the same?
 
 Suppose a cache saves two reads on the input `A, B, A, B`. Would you trust that result if it also claimed a saving on `A, B, C, D`? Start each sequence with an empty cache. With no repeated keys, there should be no hits. That second sequence is the **negative control**.
