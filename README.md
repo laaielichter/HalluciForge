@@ -75,6 +75,14 @@ Each registration fingerprints one criterion. The caller supplies the timestamp 
 
 **[Project website](https://laaielichter.github.io/HalluciForge/) · [npm versions](https://www.npmjs.com/package/halluciforge?activeTab=versions)**
 
+| What are you checking? | Where to run the command | Command |
+| --- | --- | --- |
+| Version installed as a direct dependency | Your consuming project | `npm ls halluciforge --depth=0` |
+| Versions published to npm | Anywhere with registry access | `npm view halluciforge versions --json` |
+| Version declared by the source and exact commit | A clean, up-to-date checkout of `main` | `npm pkg get version` and `git rev-parse HEAD` |
+
+The version in `package.json` can stay the same while `main` gains new features. A matching version number does not mean the published package includes those changes. When reporting a difference, include the installed version and the commit you compared it with.
+
 Version 0.3.0 packages **21 tools**, including `hf_harvest`, `hf_epistemic_split`, `hf_source_ingest` and `hf_experiment_register`. Check the npm versions page for availability before installing. Use Node.js 22+:
 
 ```sh
