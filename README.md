@@ -82,6 +82,27 @@ npm install halluciforge@0.3.0
 npx halluciforge tools
 ```
 
+Save the following as `assess.mjs` in the project where you installed the package,
+then run `node assess.mjs`. The assessment runs offline.
+
+```js
+import { run } from "halluciforge";
+
+const dossier = run("hf_capture", {
+  id: "shelf-1",
+  domain: "storage",
+  observation: "One fictional shelf was warmer during a spot check.",
+  claim: "The top shelf usually runs warmer than the bottom shelf.",
+  proposer: "researcher",
+});
+const { status, verified } = run("hf_assess", { dossier });
+console.log(JSON.stringify({ status, verified }));
+```
+
+The output is `{"status":"insufficient_evidence","verified":false}`. The
+dossier has no reports that test the claim. Its temperature difference
+remains unknown until someone supplies relevant measurements.
+
 The [paired scorer](https://github.com/laaielichter/HalluciForge/pull/6) is an internal development helper on `main`, not an additional SDK, CLI or MCP tool. It does not establish model superiority. `hf_experiment_register` exposes the [experiment criteria digest](https://github.com/laaielichter/HalluciForge/pull/10) without establishing prior registration or authorizing runs. See the [research handoff](https://github.com/laaielichter/HalluciForge/pull/3) for development scope.
 
 
