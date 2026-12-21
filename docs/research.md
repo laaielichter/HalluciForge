@@ -9,6 +9,8 @@ Our original approach is a portable stateless dossier with explicit negative evi
 
 ## Expansion design
 
+The [preflight walkthrough](preflight.md) shows how to interpret an advisory result before a local write.
+
 The offline legacy stdio fixtures exercise version negotiation for
 `2024-11-05`, `2025-03-26`, `2025-06-18`, and `2025-11-25`. They also
 check that an unknown version receives a proposal for `2025-11-25`, and
