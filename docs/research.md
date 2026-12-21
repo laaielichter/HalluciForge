@@ -7,6 +7,27 @@
 
 Our original approach is a portable stateless dossier with explicit negative evidence and no automatic truth promotion. The first fixtures are synthetic and do not demonstrate real-world superiority.
 
+## Can a print queue teach us how to pick orders?
+
+In this [synthetic example](logistics.json), a print shop groups jobs by
+paper size to avoid changing paper. A warehouse could group orders by
+aisle to avoid walking back and forth. Run this from the repository root:
+
+```sh
+node src/cli.mjs hf_analogize < docs/logistics.json
+```
+
+The match is `print-queue`. Only `batching` appears in both sets of motifs.
+The output says `verified: false`: the caller supplied the analogy, and
+the tool has not measured walking time or delivery performance.
+
+**Transfer hypothesis:** Picking orders from the same aisle together
+reduces walking distance per order compared with picking in arrival order.
+Replay the same synthetic orders under both rules and count missed
+dispatches as well as distance. The returned `transferBoundary` matters:
+if an order must leave on the next truck, waiting to fill a batch can
+make the shorter route the worse choice.
+
 ## Expansion design
 
 The offline legacy stdio fixtures exercise version negotiation for
