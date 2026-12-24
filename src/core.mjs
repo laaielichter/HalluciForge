@@ -1,6 +1,7 @@
 import { runInnovation } from "./innovation.mjs";
 import { sourceEvidence } from "./source-evidence.mjs";
 import { registerExperiment } from "./experiment-register.mjs";
+import { isRealityTool, runRealityTool } from "./reality-tools.mjs";
 export const { run } = (function engine(){
   const fail=(m)=>{throw new Error(m)};
   const str=(v,k,max=2000)=>{if(typeof v!=="string"||!v.trim()||v.length>max)fail("Invalid "+k);return v.trim()};
@@ -54,7 +55,7 @@ export const { run } = (function engine(){
     case "hf_record":{const d=dossier(args.dossier);return dossier({...d,evidence:[...d.evidence,evidence(args.evidence,d.hypothesis)]});}
     case "hf_assess":return assess(args.dossier);
     case "hf_compare":{const ds=arr(args.dossiers,"dossiers",20).map(dossier);if(ds.length<2)fail("Provide at least two dossiers");if(new Set(ds.map(d=>d.hypothesis.id)).size!==ds.length)fail("Duplicate hypothesis ID");const h=ds[0].hypothesis;const comparable=ds.every(d=>d.hypothesis.domain===h.domain&&d.hypothesis.observation===h.observation&&JSON.stringify(d.hypothesis.tests)===JSON.stringify(h.tests));return {comparable,results:ds.map(assess),winner:null,nextAction:comparable?"Compare reported evidence and independently replicate; no automatic winner.":"Align observation, domain and test definitions before comparing."};}
-    default:return runInnovation(name,args);
+    default:return isRealityTool(name)?runRealityTool(name,args):runInnovation(name,args);
   }}
   return {run};
 })();

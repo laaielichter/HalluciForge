@@ -1,4 +1,5 @@
 import { innovationTools } from "./innovation.mjs";
+import { realityTools } from "./reality-tools.mjs";
 const text={type:"string",minLength:1,maxLength:2000};
 // Match the shorter runtime limits in core.mjs so schema-valid requests are not rejected.
 const domain={...text,maxLength:100},metric={...text,maxLength:200},unit={...text,maxLength:100};
@@ -23,4 +24,26 @@ tool("hf_record","Append a caller-reported measurement with source and observer 
 tool("hf_assess","Assess reported support and counterevidence without asserting verification.",obj({dossier})),
 tool("hf_compare","Compare alternative hypotheses under identical declared test definitions. Never auto-selects a winner.",obj({dossiers:{type:"array",items:dossier,minItems:2,maxItems:20}}))
 ,...innovationTools
+,...realityTools
 ];
+
+// Named selections keep the tool list short: every advertised tool costs the agent context in each request.
+const names = (list) => list.map((entry) => entry.name);
+const dossierTools = ["hf_harvest", "hf_capture", "hf_plan", "hf_record", "hf_assess"];
+export const PROFILES = {
+  check: names(realityTools).filter((name) => ["hf_audit_report", "hf_check_quotes", "hf_check_calls", "hf_check_refs", "hf_check_handoff", "hf_group_answers"].includes(name)),
+  forge: ["hf_mine", "hf_forge", "hf_gate", ...dossierTools],
+  essential: names(realityTools),
+  all: names(tools),
+};
+
+export function selectTools(selection = "all") {
+  const wanted = new Set();
+  for (const part of selection.split(",").map((value) => value.trim()).filter(Boolean)) {
+    if (Object.hasOwn(PROFILES, part)) PROFILES[part].forEach((name) => wanted.add(name));
+    else if (tools.some((entry) => entry.name === part)) wanted.add(part);
+    else throw new Error(`Unknown tool or profile "${part}". Profiles: ${Object.keys(PROFILES).join(", ")}`);
+  }
+  if (!wanted.size) throw new Error("The tool selection is empty");
+  return tools.filter((entry) => wanted.has(entry.name));
+}

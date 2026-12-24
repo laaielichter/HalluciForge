@@ -311,4 +311,4 @@ const negatives=[
 const get=(v,path)=>path.split(".").reduce((o,k)=>o[k],v);
 for(const [name,args,path,expected] of fixtures)test(name,()=>assert.equal(get(run(name,args),path),expected));
 for(const [name,args] of negatives)test(name+" rejects invalid input",()=>assert.throws(()=>run(name,args)));
-test("unique tool catalog and routing",()=>{assert.equal(tools.length,21);assert.equal(new Set(tools.map(t=>t.name)).size,21);for(const n of run("hf_route",{goal:"verify"}).tools)assert.ok(tools.some(t=>t.name===n))});
+test("unique tool catalog and routing",()=>{assert.equal(tools.length,30);assert.equal(new Set(tools.map(t=>t.name)).size,30);for(const n of run("hf_route",{goal:"verify"}).tools)assert.ok(tools.some(t=>t.name===n))});

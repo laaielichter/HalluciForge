@@ -28,6 +28,10 @@ export function validate(value, schema, path = "arguments") {
   const bad = (expected) => {
     throw new Error(`Invalid ${path}: expected ${expected}, got ${show(value)}`);
   };
+  if (schema.type === undefined && !schema.enum) {
+    if (value === undefined) bad("a JSON value");
+    return;
+  }
   if (schema.enum && !schema.enum.includes(value)) bad(`one of ${schema.enum.join(", ")}`);
   switch (schema.type) {
     case "string":
