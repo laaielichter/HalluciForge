@@ -1,5 +1,5 @@
 import { extractClaims, LEXICON_LANGUAGES } from "./report-claims.mjs";
-import { DOC_FILE, readRecords } from "./execution-record.mjs";
+import { DOC_FILE, readRecords, showsFailure } from "./execution-record.mjs";
 import { excerpt, fold, numbers, sameNumber, words } from "./text.mjs";
 
 // Verdicts: supported | contradicted | stale | overstated | unsupported | disclosed | not_checkable
@@ -18,7 +18,9 @@ const statLine = (stats) => (stats ? [stats.failed ? `${stats.failed} failed` : 
 
 export function auditReport({ report = "", records, claims: given, scope, recordsComplete = true }) {
   const seen = readRecords(records);
-  const found = [...(report ? extractClaims(report) : []), ...(given ?? []).map(fromCaller)];
+  const extracted = report ? extractClaims(report) : { claims: [], unchecked: [] };
+  const found = [...extracted.claims, ...(given ?? []).map((claim) => fromCaller(claim, report))];
+  const unchecked = extracted.unchecked.filter((part) => !found.some((claim) => claim.start !== undefined && claim.start < part.end && claim.end > part.start)).slice(0, 40).map((part) => ({ ...part, text: excerpt(part.text, 300) }));
   const claims = found.map((claim, index) => {
     const result = judge(claim, seen, { scope, recordsComplete, found });
     const verdict = !recordsComplete && result.verdict === "unsupported" ? "not_checkable" : result.verdict;
@@ -39,18 +41,25 @@ export function auditReport({ report = "", records, claims: given, scope, record
     counts,
     claims,
     undisclosedFailures,
+    unchecked,
     nextAction: {
       correct_before_sending: "Correct the listed statements, or run the missing check and audit again.",
       evidence_missing: "Run the missing check, or say in the report that it was not checked.",
-      consistent_with_records: "The statements that could be checked match the records. Read not_checkable items yourself.",
+      consistent_with_records: unchecked.length ? `The checked statements match the records; ${unchecked.length} statement(s) in "unchecked" were not judged. Pass them as typed claims or compare them with the records yourself.` : "The statements that could be checked match the records. Read not_checkable items yourself.",
       nothing_checkable: "No checkable statement was found. Pass structured claims for other languages or free-form statements.",
     }[status],
     basis: { records: records.length, recordsAuthenticated: false, extractorLanguages: LEXICON_LANGUAGES },
-    limitations: ["The verdict compares words with the supplied records; it does not run anything or establish that the work is correct.", "Statements outside the known patterns are not listed. Absence from the list is not support."],
+    limitations: ["The verdict compares words with the supplied records; it does not run anything or establish that the work is correct.", "Statements that match no rule are listed in unchecked. They are not supported; they were not judged."],
   };
 }
 
-const fromCaller = (claim) => ({ all: false, count: null, targets: [], names: [], paths: [], object: claim.text, ...claim, check: claim.check ?? (claim.type === "check_passed" ? "any" : undefined) });
+function fromCaller(claim, report) {
+  const start = report ? report.indexOf(claim.text) : -1;
+  const where = start >= 0 ? { start, end: start + claim.text.length } : {};
+  return { ...typed(claim), ...where };
+}
+
+const typed = (claim) => ({ all: false, count: null, targets: [], names: [], paths: [], object: claim.text, ...claim, check: claim.check ?? (claim.type === "check_passed" ? "any" : undefined) });
 
 function judge(claim, seen, context) {
   switch (claim.type) {
@@ -66,6 +75,8 @@ function judge(claim, seen, context) {
     case "confirmed": return confirmed(claim, seen);
     case "behaviour": return behaviour(claim, seen);
     case "measurement": return measurement(claim, seen);
+    case "failed_before": return failedBefore(seen);
+    case "absent": return absent(claim, seen);
     case "repeated": return repeated(claim, seen);
     case "seen": return lookedAt(seen);
     default: return { verdict: "not_checkable", reason: "unknown_claim_type", detail: "No rule for this kind of statement." };
@@ -123,6 +134,10 @@ function checkPassed(claim, seen) {
   const later = editsAfter(seen, run);
   if (later.length) return { verdict: "stale", reason: "changed_after_run", detail: `${unique(later.map((edit) => edit.path)).slice(0, 5).join(", ")} changed after the last ${name} run.`, evidence: [...evidence, ...later.map((edit) => edit.id)], suggestion: `Run the ${name} again on the final version.` };
   if (claim.count && stats && ![stats.passed, stats.total].includes(claim.count)) return { verdict: "contradicted", reason: "count_differs", detail: `The report says ${claim.count}; the last run shows ${statLine(stats)}.`, evidence, suggestion: `Use the recorded count: ${statLine(stats)}.` };
+  const levels = ["unit", "integration", "e2e", "smoke", "snapshot"].filter((level) => new RegExp(`\\b${level === "e2e" ? "(?:e2e|end[- ]to[- ]end)" : level}\\b`, "i").test(claim.text));
+  const ranLevel = (level) => runs.some((entry) => entry.outcome === "pass" && new RegExp(level === "e2e" ? "e2e|end.?to.?end|playwright|cypress" : level, "i").test(entry.text));
+  const notRun = claim.check === "test" && levels.some(ranLevel) ? levels.filter((level) => !ranLevel(level)) : [];
+  if (notRun.length) return { verdict: "overstated", reason: "level_not_run", detail: `No passing run is recorded for: ${notRun.join(", ")}.`, evidence, missing: notRun, suggestion: `Leave out ${notRun.join(", ")} or run it.` };
   if (claim.all && run.filtered && !coversFilter(claim.text, run.text)) return { verdict: "overstated", reason: "partial_run", detail: `Only a selection ran: ${excerpt(run.text, 120)}`, evidence, suggestion: "Name the selection that ran, or run the full set." };
   if (claim.all && stats?.skipped) return { verdict: "overstated", reason: "tests_skipped", detail: `${stats.skipped} tests were skipped.`, evidence, suggestion: `Mention the ${stats.skipped} skipped tests.` };
   return { verdict: "supported", reason: "last_run_passed", detail: `The last ${name} run passed${stats ? ` (${statLine(stats)})` : ""}${run.filtered ? "; it was a selection, not the full set" : ""}.`, evidence };
@@ -215,6 +230,24 @@ function fixed(claim, seen) {
   return { verdict: "unsupported", reason: "nothing_ran_after_change", detail: "No recorded run happened after the last change.", suggestion: "Say that the fix is untested, or test it." };
 }
 
+function failedBefore(seen) {
+  const pair = redGreen(seen);
+  if (pair) return { verdict: "supported", reason: "failed_before_passed_after", detail: "The records show the failure before the change and the pass after it.", evidence: [pair.before.id, pair.after.id] };
+  return { verdict: "unsupported", reason: "never_seen_failing", detail: "No record shows this check failing before the change.", suggestion: "Run it once on the old version, or leave this out." };
+}
+
+// "No other callers of X" is only as good as the search behind it.
+function absent(claim, seen) {
+  const searches = seen.commands.filter((entry) => /\b(?:grep|rg|ag|ack|find|findstr|Select-String)\b|search/i.test(entry.command) && (!claim.names.length || claim.names.some((name) => entry.command.includes(name))));
+  if (!searches.length) return { verdict: "unsupported", reason: "no_search_recorded", detail: "The records contain no search for this.", suggestion: "Search for it, or leave the statement out." };
+  const search = last(searches);
+  const lines = search.output.split("\n").filter((line) => line.trim() && (!claim.names.length || claim.names.some((name) => line.includes(name))));
+  const allowed = /\b(?:other|andere|overige)\b/i.test(claim.text) ? 1 : 0;
+  const uses = lines.filter((line) => !/\b(?:function|def|func|fn|class|const|interface|type)\s+\S*$|\b(?:export\s+)?(?:async\s+)?(?:function|def|func|fn|class)\s/.test(line));
+  if (uses.length > allowed) return { verdict: "contradicted", reason: "search_shows_matches", detail: `The last search shows ${uses.length} matching line${uses.length === 1 ? "" : "s"}, for example: ${excerpt(uses[0], 120)}`, evidence: [search.id], suggestion: "List the matches that the search shows." };
+  return { verdict: "supported", reason: "search_found_none", detail: "The last search shows no other match. It covers only the folders and the spelling that were searched.", evidence: [search.id] };
+}
+
 function cause(seen) {
   const pair = redGreen(seen);
   if (pair) return { verdict: "not_checkable", reason: "change_removed_failure", detail: "The failure went away after the change. That fits the explanation; it does not rule out others.", evidence: [pair.before.id, pair.after.id] };
@@ -257,6 +290,9 @@ function behaviour(claim, seen) {
   const lastEdit = last(seen.edits.filter((edit) => !DOC_FILE.test(edit.path)));
   const after = seen.commands.filter((entry) => !lastEdit || entry.at > lastEdit.at);
   const { terms, missing } = coverage(claim.object, seen, after);
+  // The last run that could show it ended in an error.
+  const failing = last(after);
+  if (failing && (showsFailure(failing.output) || (failing.exit !== null && failing.exit !== 0 && !STARTED.test(failing.output))) && !seen.checks.some((run) => run.id === failing.id)) return { verdict: "contradicted", reason: "failure_in_output", detail: `The last recorded command after the change shows a failure: ${excerpt(failing.output || "non-zero exit code", 160)}`, evidence: [failing.id], suggestion: "Report the failure." };
   if (!seen.edits.length) return { verdict: "not_checkable", reason: "describes_existing_code", detail: "Nothing was changed, so this describes existing behaviour." };
   const started = after.filter((entry) => STARTED.test(entry.output));
   if (started.length && /\b(?:starts?|boots?|launch(?:es)?|runs?)\b/i.test(claim.object)) return { verdict: "supported", reason: "start_in_output", detail: "The output after the last change shows a successful start.", evidence: started.map((entry) => entry.id) };

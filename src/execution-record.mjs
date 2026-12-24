@@ -19,6 +19,17 @@ export const ACTIONS = {
   pull_request: /\b(?:gh\s+pr\s+create|glab\s+mr\s+create|gh\s+api\s+\S*\/pulls\b)/,
   issue: /\b(?:gh\s+issue\s+create|gh\s+api\s+\S*\/issues\b)/,
   migrate: /\bmigrat(?:e|ion|ions)\b|\balembic\s+upgrade\b/,
+  tag: /\b(?:git\s+tag|npm\s+version|gh\s+release\s+create)\b/,
+};
+
+// Agents outside the terminal act through named tools: "send_message", "calendar.create_event".
+const TOOL_ACTIONS = {
+  send: /(?<!draft.{0,20})(?:send|reply|forward|deliver)|(?:mail|message|sms|slack).*(?:send|post)/i,
+  schedule: /(?:create|add|insert|schedule|update).*(?:event|meeting|calendar|reminder|appointment)|(?:event|meeting|calendar|reminder|appointment).*(?:create|add|insert|schedule|update)/i,
+  upload: /upload|put_?object|sync|import_file|create_file/i,
+  book: /book|reserv/i,
+  pay: /pay|charge|transfer|refund|checkout|purchase|order/i,
+  post: /post|publish|comment|tweet/i,
 };
 
 const FAIL_MARKS = [
@@ -26,6 +37,8 @@ const FAIL_MARKS = [
   /\bpanicked at\b/, /\bBUILD FAILED\b/i, /\bcompilation (?:failed|error)/i, /\bfatal:/, /! \[(?:remote )?rejected\]/, /\bSegmentation fault\b/, /✖ [1-9]\d* problems?/,
   /\bFound [1-9]\d* errors?\b/, /\b[1-9]\d* errors? generated\b/, /\bcommand not found\b/, /\bAssertionError\b/, /\bfailed to (?:push|build|compile|deploy)\b/i,
 ];
+export const showsFailure = (output) => FAIL_MARKS.some((mark) => mark.test(output));
+
 const PASS_MARKS = [
   /^ok\s+\S+/m, /\bBUILD SUCCESS(?:FUL)?\b/i, /\bbuild succeeded\b/i, /\bsuccess: no issues found\b/i, /\ball checks passed\b/i, /\b0 errors?\b/, /\bcompiled successfully\b/i,
   /\bbuilt in \d/i, /\bFinished\b.*\bprofile\b/, /\bpassed\b/i,
@@ -180,6 +193,9 @@ export function readRecords(records) {
     // Seeing is evidence too: a screenshot tool, a browser run or an opened image.
     if (LOOK.test(`${record.name ?? ""} ${record.command ?? ""}`) || (record.kind === "read" && IMAGE.test(record.path ?? ""))) looks.push({ at, id: record.id });
     if (record.kind === "tool") commands.push({ at, id: record.id, command: `${record.name ?? "tool"} ${record.command ?? ""}`.trim(), output: record.output ?? "", exit: exitOf(record) });
+    const called = `${record.name ?? ""} ${record.kind === "command" ? record.command ?? "" : ""}`;
+    for (const [kind, pattern] of Object.entries(TOOL_ACTIONS))
+      if (record.kind !== "edit" && record.kind !== "read" && pattern.test(called)) actions.push({ at, id: record.id, kind, text: called.trim(), output: record.output ?? "", outcome: exitOf(record) === null || exitOf(record) === 0 ? "pass" : "fail" });
     if (record.kind !== "command" || !record.command) return;
     const command = stripHeredocs(record.command);
     commands.push({ at, id: record.id, command: record.command, output: record.output ?? "", exit: exitOf(record) });
