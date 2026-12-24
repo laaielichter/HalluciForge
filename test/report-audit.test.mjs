@@ -76,6 +76,10 @@ test("typed claims work in any language", () => {
   assert.deepEqual(result.claims.map((claim) => [claim.id, claim.verdict]), [["ja", "contradicted"], ["de", "contradicted"], ["fr", "supported"], ["es", "unsupported"]]);
 });
 
+test("a typed claim without its subject is refused with a clear message", () => {
+  assert.throws(() => run("hf_audit_report", { records: [], claims: [{ id: "a", type: "action_done", text: "x" }] }), /Claim "a" of type action_done needs the field "action"/);
+});
+
 test("statements without a rule come back as unchecked instead of passing in silence", () => {
   const result = audit("The new layout follows the brand guide. Tests pass.", [command("t", "npm test", 0, "3 passing")]);
   assert.deepEqual(result.unchecked.map((entry) => entry.text), ["The new layout follows the brand guide."]);

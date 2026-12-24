@@ -1,5 +1,5 @@
 import { assertUnique } from "./schema.mjs";
-import { jaccard, nameSimilarity, nameTokens, round, words } from "./text.mjs";
+import { jaccard, nameShape, nameTokens, round, shapeSimilarity, words } from "./text.mjs";
 
 // Turns a pile of misses into a ranked list of decisions. When agents keep reaching for something that does not
 // exist, the name is sometimes a sign of what they need: an alias, a clearer document, or a missing feature.
@@ -30,12 +30,20 @@ export function mineMisses({ misses, existing = [], thresholds = {} }) {
   const minSessions = thresholds.sessions ?? 3;
   const minModels = thresholds.models ?? 2;
   const clusters = [];
+  const bySpelling = new Map();
   for (const miss of misses) {
     const tokens = canon(miss.name);
-    const home = clusters.find((cluster) => cluster.kind === miss.kind && alike(cluster, miss.name, tokens));
-    if (home) home.members.push(miss); else clusters.push({ kind: miss.kind, tokens, name: miss.name, members: [miss] });
+    const key = `${miss.kind}\n${tokens.length ? tokens.join(" ") : miss.name.toLowerCase()}`;
+    let home = bySpelling.get(key);
+    if (!home && tokens.length) {
+      const shape = nameShape(miss.name);
+      home = clusters.find((cluster) => cluster.kind === miss.kind && alike(cluster, shape, tokens));
+      if (!home) clusters.push(home = { kind: miss.kind, tokens, name: miss.name, shape, members: [] });
+    } else if (!home) clusters.push(home = { kind: miss.kind, tokens, name: miss.name, shape: nameShape(miss.name), members: [] });
+    bySpelling.set(key, home);
+    home.members.push(miss);
   }
-  const targets = existing.map((entry) => ({ ...entry, tokens: canon(entry.name) }));
+  const targets = existing.map((entry) => ({ ...entry, tokens: canon(entry.name), shape: nameShape(entry.name) }));
   const opportunities = clusters.map((cluster) => {
     const { members } = cluster;
     const names = tally(members.map((miss) => miss.name));
@@ -64,10 +72,7 @@ export function mineMisses({ misses, existing = [], thresholds = {} }) {
 
 const weight = (entry) => (entry.evidence.models ?? 0) * 100 + (entry.evidence.sessions ?? 0) * 10 + entry.evidence.occurrences;
 
-function alike(cluster, name, tokens) {
-  if (!tokens.length || !cluster.tokens.length) return cluster.name.toLowerCase() === name.toLowerCase();
-  return tokens.join(" ") === cluster.tokens.join(" ") || jaccard(tokens, cluster.tokens) >= 0.75 || nameSimilarity(name, cluster.name) >= 0.88;
-}
+const alike = (cluster, shape, tokens) => cluster.tokens.length > 0 && (jaccard(tokens, cluster.tokens) >= 0.75 || shapeSimilarity(shape, cluster.shape, 0.88) >= 0.88);
 
 function tally(names) {
   const counts = new Map();
@@ -79,7 +84,7 @@ function bestTarget(cluster, purposes, targets) {
   let best = null;
   for (const target of targets) {
     if (target.kind && target.kind !== cluster.kind) continue;
-    const byName = target.tokens.join(" ") === cluster.tokens.join(" ") ? 1 : Math.max(jaccard(cluster.tokens, target.tokens), nameSimilarity(cluster.name, target.name));
+    const byName = target.tokens.join(" ") === cluster.tokens.join(" ") ? 1 : Math.max(jaccard(cluster.tokens, target.tokens), shapeSimilarity(cluster.shape, target.shape));
     const byPurpose = target.description && purposes.length ? Math.max(...purposes.map((purpose) => overlap(purpose, target.description))) : 0;
     const score = Math.max(byName, byPurpose);
     if (!best || score > best.score) best = { name: target.name, score, byName: round(byName), byPurpose: round(byPurpose) };

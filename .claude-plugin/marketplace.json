@@ -1,0 +1,13 @@
+{
+  "name": "halluciforge",
+  "owner": { "name": "laaielichter", "url": "https://github.com/laaielichter" },
+  "metadata": { "description": "HalluciForge for Claude Code: tools, a skill and a check on the final message." },
+  "plugins": [
+    {
+      "name": "halluciforge",
+      "source": "./",
+      "description": "Checks what an agent claims against what really happened, and turns what it invented into testable ideas.",
+      "category": "development"
+    }
+  ]
+}

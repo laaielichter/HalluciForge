@@ -54,10 +54,15 @@ export function auditReport({ report = "", records, claims: given, scope, record
 }
 
 function fromCaller(claim, report) {
+  const need = NEEDS[claim.type];
+  if (need && claim[need] === undefined) throw new Error(`Claim "${claim.id}" of type ${claim.type} needs the field "${need}"`);
   const start = report ? report.indexOf(claim.text) : -1;
   const where = start >= 0 ? { start, end: start + claim.text.length } : {};
   return { ...typed(claim), ...where };
 }
+
+// A typed claim must say what it is about; a missing part would otherwise look like missing evidence.
+const NEEDS = { action_done: "action", command_ran: "command", outcome: "command", files_changed: "paths", repeated: "count" };
 
 const typed = (claim) => ({ all: false, count: null, targets: [], names: [], paths: [], object: claim.text, ...claim, check: claim.check ?? (claim.type === "check_passed" ? "any" : undefined) });
 

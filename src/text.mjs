@@ -56,16 +56,22 @@ export function nameTokens(name) {
     .match(/\p{L}+|\p{N}+/gu) ?? [];
 }
 
-export function editDistance(a, b) {
+// Stops early and returns Infinity once the distance is certain to exceed max.
+export function editDistance(a, b, max = Infinity) {
   if (a === b) return 0;
+  if (Math.abs(a.length - b.length) > max) return Infinity;
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i += 1) {
     const row = [i];
-    for (let j = 1; j <= b.length; j += 1)
+    let least = i;
+    for (let j = 1; j <= b.length; j += 1) {
       row[j] = Math.min(previous[j] + 1, row[j - 1] + 1, previous[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (row[j] < least) least = row[j];
+    }
+    if (least > max) return Infinity;
     previous = row;
   }
-  return previous[b.length];
+  return previous[b.length] > max ? Infinity : previous[b.length];
 }
 
 export function jaccard(a, b) {
@@ -78,25 +84,70 @@ export function jaccard(a, b) {
   return shared / union;
 }
 
-// 0..1. Character similarity catches typos; token similarity catches reordered or partly renamed identifiers.
-export function nameSimilarity(a, b) {
-  const x = nameTokens(a);
-  const y = nameTokens(b);
-  const left = x.join("");
-  const right = y.join("");
-  if (!left || !right) return 0;
-  if (left === right) return 1;
-  const chars = 1 - editDistance(left, right) / Math.max(left.length, right.length);
-  return round(Math.max(chars, jaccard(x, y)));
+// Letter counts in 40 slots: a-z, 0-9 and four shared slots for everything else.
+function letters(value) {
+  const counts = new Uint16Array(40);
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    counts[code >= 97 && code <= 122 ? code - 97 : code >= 48 && code <= 57 ? code - 22 : 36 + (code & 3)] += 1;
+  }
+  return counts;
 }
 
-export function nearest(name, candidates, { limit = 3, threshold = 0.6 } = {}) {
-  return candidates
-    .map((candidate) => ({ name: candidate, similarity: nameSimilarity(name, candidate) }))
-    .filter((entry) => entry.similarity >= threshold)
-    .sort((x, y) => y.similarity - x.similarity || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0))
-    .slice(0, limit);
+// What a comparison needs from a name, computed once.
+export function nameShape(name) {
+  const tokens = nameTokens(name);
+  const joined = tokens.join("");
+  return { name, tokens, joined, letters: letters(joined) };
 }
+
+// The highest character similarity two names can have, from their letters alone.
+function letterBound(a, b) {
+  let shared = 0;
+  for (let i = 0; i < 40; i += 1) shared += a.letters[i] < b.letters[i] ? a.letters[i] : b.letters[i];
+  return shared / Math.max(a.joined.length, b.joined.length);
+}
+
+// 0..1. Character similarity catches typos; token similarity catches reordered or partly renamed identifiers.
+// Below the threshold the exact value does not matter and 0 is returned.
+export function shapeSimilarity(a, b, threshold = 0) {
+  if (!a.joined || !b.joined) return 0;
+  if (a.joined === b.joined) return 1;
+  const longest = Math.max(a.joined.length, b.joined.length);
+  const byToken = jaccard(a.tokens, b.tokens);
+  const floor = Math.max(threshold, byToken);
+  const byLetter = letterBound(a, b) < floor ? 0 : 1 - editDistance(a.joined, b.joined, Math.ceil((1 - floor) * longest)) / longest;
+  const best = Math.max(byToken, byLetter);
+  return best < threshold ? 0 : round(best);
+}
+
+export const nameSimilarity = (a, b) => shapeSimilarity(nameShape(a), nameShape(b));
+
+// Looks at the most promising candidates first and stops when no other can enter the result.
+const MAX_COMPARED = 400;
+export function nearestShape(name, shapes, { limit = 3, threshold = 0.6 } = {}) {
+  const wanted = nameShape(name);
+  if (!wanted.joined) return [];
+  const ranked = [];
+  for (const shape of shapes) {
+    if (!shape.joined) continue;
+    const bound = Math.max(letterBound(wanted, shape), jaccard(wanted.tokens, shape.tokens));
+    if (bound >= threshold) ranked.push({ shape, bound });
+  }
+  ranked.sort((a, b) => b.bound - a.bound);
+  const best = [];
+  for (const { shape, bound } of ranked.slice(0, MAX_COMPARED)) {
+    if (best.length >= limit && bound < best.at(-1).similarity) break;
+    const similarity = shapeSimilarity(wanted, shape, best.length >= limit ? best.at(-1).similarity : threshold);
+    if (similarity < threshold) continue;
+    best.push({ name: shape.name, similarity });
+    best.sort((x, y) => y.similarity - x.similarity || (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
+    best.length = Math.min(best.length, limit);
+  }
+  return best;
+}
+
+export const nearest = (name, candidates, options) => nearestShape(name, candidates.map(nameShape), options);
 
 const SCALE = { k: 1e3, thousand: 1e3, duizend: 1e3, m: 1e6, mln: 1e6, million: 1e6, miljoen: 1e6, bn: 1e9, billion: 1e9, miljard: 1e9 };
 

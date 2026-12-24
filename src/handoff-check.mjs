@@ -21,13 +21,15 @@ export function checkHandoff({ received, passed, seal }) {
   const findings = [];
   const used = new Set();
   const mapping = [];
+  const receivedWords = received.map((claim) => ({ id: claim.id, words: new Set(words(claim.text)) }));
 
   for (const claim of passed) {
     let from = claim.from ?? [];
     for (const id of from) if (!source.has(id)) throw new Error(`Passed claim "${claim.id}" comes from unknown claim "${id}"`);
     let matched = "declared";
     if (claim.from === undefined) {
-      const best = received.map((other) => ({ id: other.id, score: jaccard(words(claim.text), words(other.text)) })).sort((a, b) => b.score - a.score)[0];
+      const own = new Set(words(claim.text));
+      const best = receivedWords.map((other) => ({ id: other.id, score: jaccard(own, other.words) })).sort((a, b) => b.score - a.score)[0];
       from = best && best.score >= 0.35 ? [best.id] : [];
       matched = from.length ? "by_wording" : "none";
     }

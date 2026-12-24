@@ -16,3 +16,21 @@ jobs:
       - run: npm test
       - run: npm run benchmark
       - run: npm run pack:check
+  # The official clients are development tools here, never a dependency of the package.
+  mcp-clients:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --prefix "$RUNNER_TEMP/mcp" --ignore-scripts --no-audit --no-fund @modelcontextprotocol/client@2.6.0 @modelcontextprotocol/sdk@1.32.3
+      - run: npm run mcp:check -- "$RUNNER_TEMP/mcp"
+  self-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node src/cli.mjs scan .

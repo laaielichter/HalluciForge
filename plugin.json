@@ -1,0 +1,11 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "halluciforge",
+  "version": "0.4.0",
+  "description": "Checks what an agent claims against what really happened, and turns what it invented into testable ideas.",
+  "author": { "name": "laaielichter", "url": "https://github.com/laaielichter" },
+  "homepage": "https://laaielichter.github.io/HalluciForge/",
+  "repository": "https://github.com/laaielichter/HalluciForge",
+  "license": "MIT",
+  "keywords": ["hallucination", "verification", "agents", "mcp", "grounding", "ideas"]
+}

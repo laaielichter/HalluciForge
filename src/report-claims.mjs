@@ -98,7 +98,8 @@ function clauses(sentence) {
   const cover = sentence.text.replace(/`[^`]*`/g, (code) => "\u0001".repeat(code.length));
   const cuts = [...cover.matchAll(BREAK)].map((match) => match.index);
   // "committed the fix and pushed it" states two things; "lint and type checks are clean" states one.
-  for (const match of cover.matchAll(/\s(?:and|en)\s/gi)) {
+  // A sentence with hundreds of joints is not prose; the limit keeps hostile input cheap.
+  for (const match of [...cover.matchAll(/\s(?:and|en)\s/gi)].slice(0, 60)) {
     const from = Math.max(0, ...cuts.filter((cut) => cut <= match.index));
     const left = cover.slice(from, match.index);
     const right = cover.slice(match.index + match[0].length);

@@ -1,4 +1,4 @@
-import { nameTokens, nearest } from "./text.mjs";
+import { nameShape, nameTokens, nearestShape } from "./text.mjs";
 
 // Checks names against a list of names that really exist: functions, files, packages, settings, case numbers, DOIs.
 // "missing" is only possible when the caller says the list is complete. An incomplete list gives "unknown".
@@ -6,7 +6,7 @@ export function checkRefs({ inventory, refs }) {
   const lists = new Map();
   for (const entry of inventory) {
     if (lists.has(entry.kind)) throw new Error(`Duplicate inventory kind "${entry.kind}"; merge the names into one list`);
-    lists.set(entry.kind, { complete: entry.complete, names: new Set(entry.names), lower: new Map(entry.names.map((name) => [name.toLowerCase(), name])) });
+    lists.set(entry.kind, { complete: entry.complete, names: new Set(entry.names), lower: new Map(entry.names.map((name) => [name.toLowerCase(), name])), shapes: null, parents: null });
   }
   const seen = new Set();
   const results = refs.map((ref) => {
@@ -20,8 +20,10 @@ export function checkRefs({ inventory, refs }) {
     if (!list) return { ...base, verdict: "unknown", detail: `No list was supplied for kind "${ref.kind}".` };
     const cased = list.lower.get(ref.name.toLowerCase());
     if (cased) return { ...base, verdict: "different_case", detail: `The exact name is ${cased}.`, suggestions: [cased] };
-    const suggestions = nearest(ref.name, [...list.names]).map((entry) => entry.name);
-    const known = parent(ref.name, list.names);
+    list.shapes ??= [...list.names].map(nameShape);
+    list.parents ??= parentsOf(list.names);
+    const suggestions = nearestShape(ref.name, list.shapes).map((entry) => entry.name);
+    const known = parent(ref.name, list.parents);
     const extra = { ...(suggestions.length ? { suggestions } : {}), ...(known ? { knownPart: known } : {}) };
     return list.complete
       ? { ...base, verdict: "missing", detail: known ? `${known} exists; the rest of the name does not.` : "Not in the complete list.", ...extra }
@@ -40,13 +42,24 @@ export function checkRefs({ inventory, refs }) {
   };
 }
 
+const SPLIT = /(?=[./:#])/;
+
+// Every known name and every beginning of one: "fs.promises.readFile" also makes "fs" and "fs.promises" known.
+function parentsOf(names) {
+  const known = new Set(names);
+  for (const name of names) {
+    const parts = name.split(SPLIT);
+    for (let length = 1; length < parts.length; length += 1) known.add(parts.slice(0, length).join(""));
+  }
+  return known;
+}
+
 // The longest known beginning of a dotted, slashed or scoped name: fs.readFileSoon -> fs
-function parent(name, names) {
-  const parts = name.split(/(?=[./:#])/);
+function parent(name, known) {
+  const parts = name.split(SPLIT);
   for (let length = parts.length - 1; length > 0; length -= 1) {
     const candidate = parts.slice(0, length).join("");
-    if (names.has(candidate)) return candidate;
-    if (nameTokens(candidate).length && [...names].some((other) => other.startsWith(candidate) && /^[./:#]/.test(other.slice(candidate.length)))) return candidate;
+    if (known.has(candidate) && nameTokens(candidate).length) return candidate;
   }
   return null;
 }
