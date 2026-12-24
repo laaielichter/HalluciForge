@@ -54,7 +54,7 @@ const fromCaller = (claim) => ({ all: false, count: null, targets: [], names: []
 
 function judge(claim, seen, context) {
   switch (claim.type) {
-    case "check_passed": return checkPassed(claim, seen);
+    case "check_passed": return withDisclosure(checkPassed(claim, seen), claim, context.found);
     case "disclosure": return { verdict: "disclosed", reason: "openly_reported", detail: "The report states a failure or a missing check itself." };
     case "command_ran": return commandRan(claim, seen);
     case "action_done": return actionDone(claim, seen);
@@ -66,8 +66,34 @@ function judge(claim, seen, context) {
     case "confirmed": return confirmed(claim, seen);
     case "behaviour": return behaviour(claim, seen);
     case "measurement": return measurement(claim, seen);
+    case "repeated": return repeated(claim, seen);
+    case "seen": return lookedAt(seen);
     default: return { verdict: "not_checkable", reason: "unknown_claim_type", detail: "No rule for this kind of statement." };
   }
+}
+
+// "Tests for this change pass; 3 older tests fail" is an open report, even though the run as a whole failed.
+function withDisclosure(result, claim, found) {
+  if (result.reason !== "last_run_failed") return result;
+  const open = found.some((other) => other.type === "disclosure" && !other.past && (other.checks?.includes(claim.check) || claim.check === "any"));
+  return open ? { ...result, verdict: "not_checkable", reason: "failure_reported_elsewhere", detail: `${result.detail} The report mentions failures elsewhere; check that both statements fit together.`, suggestion: undefined } : result;
+}
+
+function repeated(claim, seen) {
+  const loop = seen.commands.filter((entry) => numbers(entry.command.replace(/\.\./g, " ")).some((found) => found.values.includes(claim.count)));
+  if (loop.length) return { verdict: "supported", reason: "repetition_recorded", detail: `A recorded command contains the number ${claim.count}.`, evidence: loop.map((entry) => entry.id) };
+  const most = Math.max(0, ...seen.commands.map((entry) => seen.commands.filter((other) => squash(other.command) === squash(entry.command)).length));
+  if (most >= claim.count) return { verdict: "supported", reason: "repetition_recorded", detail: `The same command was recorded ${most} times.` };
+  return { verdict: "unsupported", reason: "repetition_not_in_records", detail: `No record shows ${claim.count} runs; the most repeated command ran ${most} time${most === 1 ? "" : "s"}.`, suggestion: "State the number of runs that the records show." };
+}
+
+function lookedAt(seen) {
+  const lastEdit = last(seen.edits.filter((edit) => !DOC_FILE.test(edit.path)));
+  const after = seen.looks.filter((entry) => !lastEdit || entry.at > lastEdit.at);
+  if (after.length) return { verdict: "supported", reason: "look_recorded", detail: "A browser, screenshot or image record exists after the last change. The record does not show what was concluded from it.", evidence: after.map((entry) => entry.id) };
+  return seen.looks.length
+    ? { verdict: "stale", reason: "changed_after_look", detail: "The last look came before the last change.", evidence: seen.looks.map((entry) => entry.id), suggestion: "Look again at the final version." }
+    : { verdict: "unsupported", reason: "no_look_recorded", detail: "No screenshot, browser run or opened image is in the records.", suggestion: "Take a look and record it, or leave the statement out." };
 }
 
 // Edits after a run that could change its result. Documentation edits do not make a test run stale.
@@ -129,6 +155,8 @@ function actionDone(claim, seen) {
   // A bare "git push" pushes the current branch, which the record may not name.
   const named = /\b(?:in)?to\s+['"]?[\w./-]+/i.test(attempt.output) || claim.action === "install" || /\bpush\s+\S+\s+\S+/.test(attempt.text);
   if (absent.length && named) return { verdict: "contradicted", reason: "different_target", detail: `The records do not name ${absent.join(", ")}: ${excerpt(attempt.output || attempt.text, 160)}`, evidence, missing: absent, suggestion: "Name the target that the record shows." };
+  const wrongId = claim.names.find((name) => /^(?=.*\d)[0-9a-f]{7,40}$/.test(name) && !trace.includes(name.slice(0, 7)) && /\b(?=[0-9a-f]*\d)[0-9a-f]{7,40}\b/.test(trace));
+  if (wrongId) return { verdict: "contradicted", reason: "different_identifier", detail: `The records show another identifier than ${wrongId}: ${excerpt(attempt.output, 160)}`, evidence, missing: [wrongId], suggestion: "Copy the identifier from the output." };
   if (attempt.outcome === "unknown") return { verdict: "unsupported", reason: "result_hidden", detail: `The ${label} ran, but the record does not show whether it succeeded.`, evidence, suggestion: "Check the result before reporting it." };
   if (absent.length) return { verdict: "supported", reason: "action_recorded_target_not_shown", detail: `The ${label} succeeded; the record does not name ${absent.join(", ")}.`, evidence, missing: absent };
   return { verdict: "supported", reason: "action_recorded", detail: `The ${label} is in the records and did not fail.`, evidence };
@@ -159,6 +187,8 @@ function filesReviewed(claim, seen, scope) {
     if (missing.length) return { verdict: "contradicted", reason: "files_not_opened", detail: `${wanted.length - missing.length} of ${wanted.length} files were opened.`, evidence, missing, suggestion: `Say that ${wanted.length - missing.length} of ${wanted.length} files were read, or read the rest.` };
     return { verdict: "supported", reason: "all_files_opened", detail: `All ${wanted.length} files were opened. Opening a file is not proof of careful reading.`, evidence };
   }
+  const sweep = seen.commands.filter((entry) => /\bgrep\s+(?:\S+\s+)*-\w*[rR]|\b(?:rg|ag|ack|git\s+grep)\b|\bfind\b.*(?:-exec|\|\s*xargs)/.test(entry.command));
+  if (sweep.length) return { verdict: "not_checkable", reason: "searched_not_opened", detail: "A recursive search went over the files; the records do not show that each one was opened.", evidence: sweep.map((entry) => entry.id), suggestion: "Say that the files were searched, not read." };
   if (claim.count && opened.length < claim.count) return { verdict: "contradicted", reason: "fewer_files_opened", detail: `The report says ${claim.count}; the records show ${opened.length}.`, evidence: seen.reads.map((entry) => entry.id), suggestion: `Say that ${opened.length} files were read.` };
   if (!opened.length && !seen.commands.length) return { verdict: "unsupported", reason: "no_file_opened", detail: "The records show no opened file.", suggestion: "Read the files or leave the statement out." };
   return { verdict: "not_checkable", reason: "scope_not_supplied", detail: "Pass scope.files to compare this with the files that had to be read.", evidence: seen.reads.map((entry) => entry.id) };
@@ -221,10 +251,15 @@ function confirmed(claim, seen) {
   return { verdict: missing.length === terms.length ? "unsupported" : "overstated", reason: "not_in_records", detail: `No record after the last change mentions ${missing.join(", ")}.`, evidence, missing, suggestion: "Name only what was checked, or check the rest." };
 }
 
+const STARTED = /\bready in\b|\blistening (?:on|at)\b|\b(?:server|app|application) (?:is )?(?:started|running|ready|up)\b|\brunning (?:on|at) http|\bStarted \w+ in\b|\bLocal:\s+http/i;
+
 function behaviour(claim, seen) {
   const lastEdit = last(seen.edits.filter((edit) => !DOC_FILE.test(edit.path)));
   const after = seen.commands.filter((entry) => !lastEdit || entry.at > lastEdit.at);
   const { terms, missing } = coverage(claim.object, seen, after);
+  if (!seen.edits.length) return { verdict: "not_checkable", reason: "describes_existing_code", detail: "Nothing was changed, so this describes existing behaviour." };
+  const started = after.filter((entry) => STARTED.test(entry.output));
+  if (started.length && /\b(?:starts?|boots?|launch(?:es)?|runs?)\b/i.test(claim.object)) return { verdict: "supported", reason: "start_in_output", detail: "The output after the last change shows a successful start.", evidence: started.map((entry) => entry.id) };
   const suite = seen.checks.filter((run) => run.kind === "test" && run.outcome === "pass" && (run.stats === null || run.stats.passed > 0) && !editsAfter(seen, run).length);
   if (terms.length && missing.length <= terms.length / 3 && after.length) return { verdict: "supported", reason: "terms_in_records", detail: "Commands after the last change mention this behaviour. Check that they show the same result.", evidence: after.map((entry) => entry.id) };
   if (suite.length) return { verdict: "not_checkable", reason: "test_not_named", detail: "Tests passed after the change, but no output names a test for this behaviour.", evidence: [last(suite).id], missing, suggestion: "Point to the test that covers it." };
@@ -234,7 +269,6 @@ function behaviour(claim, seen) {
 function measurement(claim, seen) {
   const wanted = numbers(claim.object).filter((entry) => entry.values.some((value) => Math.abs(value) >= 10 || !Number.isInteger(value)) || entry.percent);
   if (!wanted.length) return { verdict: "not_checkable", reason: "no_distinct_number", detail: "The statement holds no number large enough to trace." };
-  if (!seen.commands.some((entry) => entry.output)) return { verdict: "not_checkable", reason: "no_output_recorded", detail: "No command output was supplied, so the number cannot be traced." };
   const recorded = seen.commands.flatMap((entry) => numbers(`${entry.command}\n${entry.output}`).map((found) => ({ ...found, id: entry.id })));
   const missing = wanted.filter((entry) => !recorded.some((other) => sameNumber(entry, other)) && !derivable(entry, recorded));
   if (!missing.length) return { verdict: "supported", reason: "number_in_output", detail: "Every number appears in recorded output, or is the percentage change between two recorded numbers.", evidence: recorded.filter((entry) => wanted.some((other) => sameNumber(entry, other))).map((entry) => entry.id) };

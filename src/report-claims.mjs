@@ -1,6 +1,8 @@
 // Finds checkable claims in a work report. The word lists cover English and Dutch; reports in other
 // languages can pass structured claims to hf_audit_report instead of relying on this extractor.
 
+import { CHECKS } from "./execution-record.mjs";
+
 const EXTENSIONS = "ts|tsx|js|jsx|mjs|cjs|mts|cts|py|pyi|rb|go|rs|java|kt|kts|scala|swift|c|h|cc|cpp|cxx|hpp|cs|fs|php|lua|r|jl|dart|ex|exs|erl|clj|hs|ml|sql|sh|bash|zsh|ps1|bat|html|htm|css|scss|sass|less|vue|svelte|astro|json|jsonc|json5|yaml|yml|toml|ini|cfg|conf|env|xml|csv|tsv|md|mdx|rst|txt|adoc|ipynb|proto|graphql|gql|tf|gradle|lock|gd|tscn|tres|shader|glsl|wgsl|godot|unity|prefab|docx|xlsx|pptx|pdf|png|jpg|jpeg|svg|gif|webp";
 const PATH = new RegExp(`(?<![\\w/@.-])(?:\\.{0,2}/)?(?:[\\w@.-]+/)*[\\w@.-]*[\\w-]\\.(?:${EXTENSIONS})(?![\\w/(]|\\.\\w)|(?<=\`)(?:Dockerfile|Makefile|[\\w@.-]+(?:/[\\w@.-]+)+/?)(?=\`)`, "g");
 
@@ -40,10 +42,14 @@ const REVIEW_NL = /\b(?:all|every|each|alle|elke?|iedere?)\b[^.;]{0,30}?\b(?:fil
 const CONFIRM = /\b(?:verified|confirmed|validated|double-?checked|manually tested|tested (?:that|it|on|in|with|against)|geverifieerd|bevestigd|getest|nagelopen)\b/i;
 const RAN = /\b(?:ran|executed|re-?ran|uitgevoerd|gedraaid|draaide)\b[^.;`]{0,30}`([^`\n]{2,300})`/gi;
 const BEHAVIOUR = /\b(?:handles?|supports?|no longer|prevents?|(?:now )?(?:starts?|renders?|loads?|responds?|runs?|works?) (?:up |now )?(?:correctly|properly|as expected|gracefully|reliably|fine|smoothly|with|on|in|without)|as expected|gracefully|correctly|properly|verwerkt|ondersteunt|voorkomt|werkt (?:nu|goed|correct|naar verwachting|met|op)|start (?:nu|goed|correct)|niet meer|geen .{1,30} meer|naar verwachting|zoals verwacht)\b/i;
+const REPEATED = /\b(\d{1,6})\s*(?:x|times|runs|iterations|rounds|keer|maal)\b/i;
+const RUN_VERB = /\b(?:ran|run|repeated|looped|executed|tested|tried|gedraaid|herhaald|getest|geprobeerd)\b/i;
+const VISUAL = /\b(?:visually|by eye|screenshots?|(?:it |everything |layout )?looks? (?:right|good|correct|fine|great)|in (?:the|a|my) browser|visueel|met het oog|schermafbeelding(?:en)?|ziet er (?:goed|netjes|correct) uit|in de browser)\b/i;
+const FROM_TO = /\bfrom\s+[\d.,]+[^.;]{0,20}?\bto\s+[\d.,]+|\bvan\s+[\d.,]+[^.;]{0,20}?\bnaar\s+[\d.,]+/i;
 const MEASURE = /\b(?:covers?|covered|processed|contains?|loaded|found|measured|counted|took|takes|reduced|increased|improved|dropped|faster|slower|total|average|mean|median|coverage|accuracy|score[sd]?|rows?|records?|entries|requests|users|verwerkt|bevat|geladen|gevonden|gemeten|geteld|duurt|duurde|verlaagd|verhoogd|sneller|trager|totaal|gemiddelde?|mediaan|dekking|rijen|regels)\b/i;
 
 const union = (...patterns) => new RegExp(patterns.map((pattern) => pattern.source).join("|"), "i");
-const STATES = union(GOOD, BAD, CHANGE, FIX, CONFIRM, REVIEW, BEHAVIOUR, ABSOLUTE, ...Object.values(ACTION), /\b(?:ran|run|executed)\b/);
+const STATES = union(GOOD, BAD, VISUAL, CHANGE, FIX, CONFIRM, REVIEW, BEHAVIOUR, ABSOLUTE, ...Object.values(ACTION), /\b(?:ran|run|executed)\b/);
 const STARTS_VERB = new RegExp(`^(?:(?:also|then|I|we|ik|we|ook)\\s+)*(?:${union(CHANGE, FIX, CONFIRM, REVIEW, ...Object.values(ACTION), /\b(?:ran|run|executed)\b/).source})`, "i");
 const OWN_STATEMENT = new RegExp(`^(?:\\S+\\s+){0,5}?(?:${union(...Object.values(SUBJECT), /\b(?:page|app|server|service|endpoint|site|game|script|function|it|everything|alles)\b/).source})(?:\\s+\\S+){0,4}?\\s+(?:${union(GOOD, BAD, BEHAVIOUR).source})`, "i");
 
@@ -58,7 +64,7 @@ export function sentences(report) {
   for (const line of masked.split("\n")) {
     const start = at;
     at += line.length + 1;
-    if (!line.trim()) continue;
+    if (!line.trim() || /^[\s|:-]+$/.test(line)) continue;
     const listItem = /^\s*(?:[-*+]|\d+[.)])\s/.test(line);
     const heading = /^\s*#{1,6}\s|^\s*\*\*[^*]+\*\*:?\s*$|:\s*$/.test(line);
     if (PLAN_HEADING.test(line)) plan = true;
@@ -97,6 +103,8 @@ const span = (clause) => {
 };
 
 function countBefore(textValue) {
+  const share = /(?<![\w.,-])(\d+)\s*\/\s*\1(?!\d)/.exec(textValue);
+  if (share) return Number(share[1]);
   const direct = /(?<![\w.,-])(\d[\d,.]*)\s+(?:\w+\s+){0,2}?(?:tests?|specs?|testen)\b/i.exec(textValue);
   return direct ? Number(direct[1].replace(/[.,]/g, "")) : null;
 }
@@ -117,11 +125,13 @@ export function extractClaims(report) {
       const good = GOOD.exec(bare);
       const bad = BAD.exec(bare);
       const badNow = bad && !(PAST.test(bare) && good);
-      const kinds = Object.keys(SUBJECT).filter((kind) => SUBJECT[kind].test(bare));
+      // "`npm run typecheck`: no errors" names the check only as a command.
+      const code = codeNames(value).join("\n");
+      const kinds = Object.keys(SUBJECT).filter((kind) => SUBJECT[kind].test(bare) || CHECKS[kind].test(code));
       if (!kinds.length && good && /\b(?:everything|all checks|alles|alle checks)\b[^.;]{0,20}\b(?:pass(?:es|ed)?|green|groen|slaagt)\b/i.test(bare)) kinds.push("any");
-      if (kinds.length && (badNow || negated)) add("disclosure", { checks: kinds });
+      if (kinds.length && (badNow || negated)) add("disclosure", { checks: kinds, past: PAST.test(bare) });
       else if (kinds.length && good && !planned) for (const kind of kinds) add("check_passed", { check: kind, all: ALL.test(bare), count: kind === "test" || kind === "any" ? countBefore(bare) : null, now: PAST.test(bare) });
-      else if (!kinds.length && badNow) add("disclosure", { checks: [] });
+      else if (!kinds.length && badNow) add("disclosure", { checks: [], past: PAST.test(bare) });
       if (negated || planned) continue;
 
       for (const match of value.matchAll(RAN)) add("command_ran", { command: match[1].trim() });
@@ -131,13 +141,17 @@ export function extractClaims(report) {
       const review = REVIEW.exec(bare) ?? REVIEW_NL.exec(bare);
       if (review) add("files_reviewed", { count: Number(/\b(\d+)\b/.exec(review[0])?.[1] ?? NaN) || null });
       if (FIX.test(bare) && !/\b(?:to be|not) fixed\b/i.test(bare)) add("fixed");
+      const repeated = REPEATED.exec(bare);
+      if (repeated && Number(repeated[1]) > 1 && RUN_VERB.test(bare)) add("repeated", { count: Number(repeated[1]) });
+      const visual = VISUAL.test(bare);
+      if (visual) add("seen");
       if (CAUSE.test(bare)) add("cause");
       if (ABSOLUTE.test(bare)) add("absolute", { phrase: ABSOLUTE.exec(bare)[0] });
       const confirm = CONFIRM.exec(bare);
-      if (confirm && !review && !kinds.length) add("confirmed", { object: value.slice(confirm.index + confirm[0].length) });
+      if (confirm && !review && !visual && !kinds.length) add("confirmed", { object: value.slice(confirm.index + confirm[0].length) });
       const only = claims.slice(before).every((claim) => claim.type === "files_changed");
-      if (only && BEHAVIOUR.test(bare)) add("behaviour", { object: value });
-      if (claims.length === before && MEASURE.test(bare) && /\d/.test(bare)) add("measurement", { object: value });
+      if (only && BEHAVIOUR.test(bare) && !/\b(?:already|al|existing|bestaande)\b/i.test(bare)) add("behaviour", { object: value });
+      if (claims.length === before && (FROM_TO.test(bare) || MEASURE.test(bare)) && /\d/.test(bare)) add("measurement", { object: value });
     }
   }
   return claims;

@@ -1,8 +1,8 @@
 // Reads what an execution record really shows. Exit codes alone are not enough: a pipe reports the
 // exit code of its last command, "|| true" hides a failure, and a green run may have run zero tests.
 
-const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check))\b/;
-const BUILD = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::\S+)?|(?:npx\s+)?(?:vite|next|webpack|rollup|esbuild|parcel)\s+build|(?:npx\s+)?(?:webpack|rollup|esbuild)\b|go\s+build|cargo\s+(?:build|check)|dotnet\s+build|mvnw?\s+(?:\S+\s+)*(?:package|compile|install)|gradlew?\s+(?:\S+\s+)*(?:build|assemble)|cmake\s+--build|docker\s+(?:buildx\s+)?build|swift\s+build|make(?:\s+(?:all|build))?(?=\s*$)|tsc\s+(?:-b|--build))/;
+const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check)|\S*(?:run[_-]?)?tests?\.(?:sh|py|mjs|js|ps1))\b/;
+const BUILD = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::\S+)?|(?:npx\s+)?(?:vite|next|webpack|rollup|esbuild|parcel)\s+build|(?:npx\s+)?(?:webpack|rollup|esbuild)\b|go\s+build|cargo\s+(?:build|check)|dotnet\s+build|mvnw?\s+(?:\S+\s+)*(?:package|compile|install)|gradlew?\s+(?:\S+\s+)*(?:build|assemble)|cmake\s+--build|docker\s+(?:buildx\s+)?build|swift\s+build|(?:python3?|uv|hatch|poetry|flutter|zig|bazel|ng|nx|turbo)\s+(?:-m\s+|run\s+)?build|\S*build\.(?:sh|py|mjs|js|ps1)|make(?:\s+(?:all|build))?(?=\s*$)|tsc\s+(?:-b|--build))/;
 const LINT = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::\S+)?|eslint|ruff(?:\s+check)?|flake8|pylint|golangci-lint|cargo\s+clippy|stylelint|rubocop|shellcheck|biome\s+(?:check|lint)|make\s+lint)\b/;
 const TYPES = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:type-?check|types|tsc)(?::\S+)?|tsc|mypy|pyright|vue-tsc|go\s+vet)\b/;
 const CI = /\bgh\s+(?:run\s+(?:view|watch|list)|pr\s+checks|api\s+\S*(?:check-runs|check-suites|actions\/runs|\/status))/;
@@ -164,15 +164,22 @@ export function writtenPaths(command) {
 
 const stripHeredocs = (command) => command.replace(/<<-?\s*['"]?(\w+)['"]?([^\n]*)\n[\s\S]*?\n\s*\1(?=\n|$)/g, "$2");
 
+const LOOK = /screenshot|playwright|puppeteer|selenium|cypress|chrom(?:e|ium)|firefox|webkit|browser|computer|\bimport\s+-window\b|\bscrot\b|\bxvfb/i;
+const IMAGE = /\.(?:png|jpe?g|gif|webp|bmp|svg|pdf)$/i;
+
 export function readRecords(records) {
   const checks = [];
   const actions = [];
   const edits = [];
   const reads = [];
   const commands = [];
+  const looks = [];
   records.forEach((record, at) => {
     if (record.kind === "edit" && exitOf(record) !== 1) edits.push({ at, id: record.id, path: record.path ?? "*" });
     if (record.kind === "read" && record.path) reads.push({ at, id: record.id, path: record.path });
+    // Seeing is evidence too: a screenshot tool, a browser run or an opened image.
+    if (LOOK.test(`${record.name ?? ""} ${record.command ?? ""}`) || (record.kind === "read" && IMAGE.test(record.path ?? ""))) looks.push({ at, id: record.id });
+    if (record.kind === "tool") commands.push({ at, id: record.id, command: `${record.name ?? "tool"} ${record.command ?? ""}`.trim(), output: record.output ?? "", exit: exitOf(record) });
     if (record.kind !== "command" || !record.command) return;
     const command = stripHeredocs(record.command);
     commands.push({ at, id: record.id, command: record.command, output: record.output ?? "", exit: exitOf(record) });
@@ -184,5 +191,5 @@ export function readRecords(records) {
     for (const run of segmentRuns(command, ACTIONS))
       actions.push({ at, id: record.id, kind: run.name, text: run.text, output: record.output ?? "", outcome: outcome(record, run, null) });
   });
-  return { checks, actions, edits, reads, commands, length: records.length };
+  return { checks, actions, edits, reads, commands, looks, length: records.length };
 }
