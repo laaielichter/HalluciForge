@@ -29,7 +29,7 @@ Claude Code, with a skill, the tools and a check on every final message:
 
 Any other MCP client: clone this repository and start `node /path/to/HalluciForge/src/cli.mjs mcp --tools essential`. [Setup for Codex, Cursor, VS Code, Gemini CLI and agents without MCP](docs/agents.md).
 
-You need Node.js 22 or newer.
+You need Node.js 22 or newer. This page describes version 0.4.0 with 30 tools. Until 0.4.0 is on npm, use the plugin or a clone; npm still has 0.3.0.
 
 ## What it checks
 
@@ -182,8 +182,6 @@ The [paired scorer](https://github.com/laaielichter/HalluciForge/pull/6) is an i
 
 
 An opt-in `hf_provenance` link records the declared claim ID, source ID, relation, and exact excerpt. Identical assertions share one stable link ID and duplicates are collapsed; opposing or unknown relations remain separate. Link IDs fingerprint the assertion tuple, not the underlying source or claim content. The caller supplies links; the tool never infers, verifies, or authorizes them. Ordinary calls without `includeLinks` keep the existing response shape.
-
-The source on `main` is version 0.4.0 with 30 tools. Until 0.4.0 is on npm, use a checkout for everything in the first half of this page.
 
 ## Trust boundaries
 See [the digest examples](https://github.com/laaielichter/HalluciForge/blob/main/docs/digests.md)
