@@ -1,0 +1,16 @@
+{
+  "name": "halluciforge",
+  "version": "0.4.0",
+  "description": "Checks what an agent claims against what really happened, and turns what it invented into testable ideas.",
+  "author": { "name": "laaielichter", "url": "https://github.com/laaielichter" },
+  "homepage": "https://laaielichter.github.io/HalluciForge/",
+  "repository": "https://github.com/laaielichter/HalluciForge",
+  "license": "MIT",
+  "keywords": ["hallucination", "verification", "agents", "mcp", "grounding", "ideas"],
+  "mcpServers": {
+    "halluciforge": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/src/cli.mjs", "mcp", "--tools", "essential"]
+    }
+  }
+}

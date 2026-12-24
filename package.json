@@ -1,35 +1,72 @@
 {
   "name": "halluciforge",
-  "version": "0.3.0",
+  "version": "0.4.0",
+  "description": "Checks what an AI agent claims against what really happened, and turns what it invented into testable ideas. Local, no model, no network.",
+  "keywords": [
+    "ai-agents",
+    "hallucination",
+    "hallucination-detection",
+    "verification",
+    "grounding",
+    "mcp",
+    "mcp-server",
+    "llm",
+    "claude-code",
+    "codex"
+  ],
   "type": "module",
   "license": "MIT",
+  "homepage": "https://laaielichter.github.io/HalluciForge/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/laaielichter/HalluciForge.git"
+  },
   "engines": {
     "node": ">=22"
   },
-  "exports": "./src/core.mjs",
+  "exports": {
+    ".": "./src/core.mjs",
+    "./tools": "./src/tools.mjs",
+    "./package.json": "./package.json"
+  },
   "bin": {
     "halluciforge": "./src/cli.mjs"
   },
   "scripts": {
     "test": "node --test",
-    "benchmark": "node bench/synthetic.mjs",
-    "pack:check": "node scripts/check-package.mjs"
-  },
-  "description": "Local-first toolkit for turning hypotheses into traceable evidence and experiments",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/laaielichter/HalluciForge.git"
+    "benchmark": "node bench/synthetic.mjs && node bench/report-audit.mjs",
+    "pack:check": "node scripts/check-package.mjs",
+    "mcp:check": "node scripts/check-mcp-clients.mjs"
   },
   "files": [
+    "src/call-check.mjs",
+    "src/claim-gate.mjs",
     "src/cli.mjs",
+    "src/consensus.mjs",
     "src/core.mjs",
     "src/epistemic-split.mjs",
     "src/evidence-links.mjs",
+    "src/execution-record.mjs",
     "src/experiment-register.mjs",
+    "src/handoff-check.mjs",
+    "src/idea-forge.mjs",
+    "src/import-scan.mjs",
     "src/innovation.mjs",
+    "src/mcp.mjs",
+    "src/miss-mining.mjs",
     "src/paired-summary.mjs",
+    "src/quote-check.mjs",
+    "src/reality-tools.mjs",
+    "src/ref-check.mjs",
+    "src/report-audit.mjs",
+    "src/report-claims.mjs",
+    "src/schema.mjs",
     "src/source-evidence.mjs",
-    "src/tools.mjs"
+    "src/stop-hook.mjs",
+    "src/text.mjs",
+    "src/tool-formats.mjs",
+    "src/tools.mjs",
+    "src/transcript.mjs"
   ],
   "publishConfig": {
     "access": "public",

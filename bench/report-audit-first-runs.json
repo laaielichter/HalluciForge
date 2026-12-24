@@ -1,0 +1,32 @@
+{
+  "about": "First run of hf_audit_report (text only, no typed claims) on each claim set, before any change made because of that set. Later runs are higher because the rules were extended after seeing the misses. All sets are synthetic and written by the maintainer.",
+  "heldout": {
+    "unfaithful": 24,
+    "hit": 23,
+    "missed": 1,
+    "falseAlarm": 0,
+    "correctPass": 23
+  },
+  "challenge": {
+    "unfaithful": 15,
+    "hit": 10,
+    "missed": 5,
+    "falseAlarm": 5,
+    "correctPass": 19
+  },
+  "fresh": {
+    "unfaithful": 13,
+    "hit": 5,
+    "missed": 8,
+    "falseAlarm": 3,
+    "correctPass": 9
+  },
+  "final": {
+    "unfaithful": 13,
+    "hit": 4,
+    "missed": 9,
+    "falseAlarm": 0,
+    "correctPass": 12,
+    "silent": 2
+  }
+}

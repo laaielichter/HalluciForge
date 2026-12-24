@@ -1,7 +1,82 @@
 # HalluciForge
-Turn speculative AI ideas into testable, evidence-led innovation.
 
-**Built for autonomous agents. Clear for humans. Open to everyone.** MIT, local-first, model- and domain-independent.
+**Catch what your agent made up. Keep what was worth inventing.**
+
+Agents report tests that never ran, quote text that is not in the source, and call functions that do not exist. HalluciForge compares those claims with what really happened. When something turns out to be invented, it helps you find out whether the need behind it is real.
+
+It runs on your computer, needs no model, key or network, and works with any agent and any LLM. MIT, no dependencies.
+
+```text
+$ node src/cli.mjs audit examples/session.json      (shortened)
+
+OK       I added the rate limiter in `src/limiter.ts`.
+WRONG    All 88 tests pass
+         The last test run failed (2 failed, 86 passed). The exit code was hidden by the shell line.
+WRONG    the build succeeds.
+         src/index.ts changed after the last build run. Run the build again on the final version.
+UNPROVEN Pushed to `main`.
+         The records contain no push command.
+NOT JUDGED The limiter follows the design document.
+```
+
+## Start
+
+Claude Code, with a skill, the tools and a check on every final message:
+
+```text
+/plugin install halluciforge --marketplace laaielichter/halluciforge
+```
+
+Any other MCP client: clone this repository and start `node /path/to/HalluciForge/src/cli.mjs mcp --tools essential`. [Setup for Codex, Cursor, VS Code, Gemini CLI and agents without MCP](docs/agents.md).
+
+You need Node.js 22 or newer.
+
+## What it checks
+
+| When | Tool | What you get |
+| --- | --- | --- |
+| Before "done" | `hf_audit_report` | Each statement in your report against the steps you took: failed, never ran, ran before the last edit, ran partly, never pushed, not mentioned. |
+| Before a quote | `hf_check_quotes` | Found, altered (with the changed words), stitched, wrong source or not found. Numbers are compared across notations. |
+| Before a tool call | `hf_check_calls` | Invented tools and arguments, wrong types, one name on two servers, ids that nobody mentioned. |
+| Before using a name | `hf_check_refs` | Whether a function, file, package, DOI or case number is in the list of real names, or merely unknown. |
+| At a handoff | `hf_check_handoff` | Doubt that disappeared, numbers that were added and warnings that were dropped between two agents. |
+| When unsure | `hf_group_answers` | Whether repeated answers agree. Agreement is reported as repeatable, not as true. |
+
+`halluciforge scan <folder>` also finds imports that nothing declares, in JavaScript, TypeScript and Python. It is offline.
+
+## What it does with an invention
+
+A false statement stays false. The need behind it can still be useful: in 2025 the music site Soundslice [built a feature](https://techcrunch.com/2025/07/09/chatgpt-hallucinated-about-music-app-soundslice-so-often-the-founder-made-the-lie-come-true) because ChatGPT kept sending people there for it.
+
+| Step | Tool | What you get |
+| --- | --- | --- |
+| Rank | `hf_mine` | Collected misses with a decision each: guard, build candidate, add alias, document, correct a misconception, verify or drop, watch. |
+| Work out | `hf_forge` | Questions with a stop rule, and for code a failing test you can save and run. |
+| Decide | `hf_gate` | Which conclusions rest on something unproven, and which single check frees the most work. |
+
+```text
+guard            react-codeshift           Never install it.
+build_candidate  batch_rename, bulkRename  Work it out with hf_forge and test the need with a real user.
+add_alias        read_file                 Accept the name as an alias of get_file.
+```
+
+Invented package names always get `guard`, however often they come back: attackers register the names that models repeat.
+
+## How well it works
+
+The report check reads English and Dutch with fixed rules. On its last claim set, frozen before the first run, it gave no false alarm on 12 correct statements. It flagged 4 of 13 wrong ones, returned 7 as "not judged", and missed 2 without a word. On an earlier set it did raise false alarms: 3 on 12.
+
+So treat a clean result as "nothing found", not as proof, and read the `unchecked` list. When your agent passes its statements as typed claims, the wording and the language no longer matter; that mode has not been measured yet. All sets are synthetic and written by the maintainer. [Sets, first runs and method](docs/benchmarks.md).
+
+## Compared with other tools
+
+HalluciForge compares words, numbers, names and records. It does not understand meaning.
+
+- [LettuceDetect](https://github.com/KRLabsOrg/LettuceDetect) uses trained models and can judge whether a paraphrase follows from a source. Use it when you need that and can run a model.
+- [SigMap](https://github.com/manojmallick/sigmap) indexes the symbols of a codebase in 38 languages. Use it to look up code; feed its names to `hf_check_refs` if you like.
+- [Desire Path](https://github.com/intigraph/desire-path) records failed tool calls through hooks and ranks them. Its log is a good source of misses for `hf_mine`.
+
+[What the research says, with sources](docs/hard-problems.md)
 
 ## Designed for autonomous agent workflows
 
@@ -11,8 +86,8 @@ Autonomous worktrees are a first-class design target. HalluciForge helps agents 
 - **Inspectable handoffs.** Carry hypotheses, caller-supplied evidence, provenance, uncertainty, and explicit status labels in records a person or another agent can inspect. A citation or a reported result is not verification.
 - **Bounded autonomy.** Agents can carry out permitted steps without a person shepherding every call. HalluciForge proposes tests and reports declared risks; it does not grant permission, run experiments, or publish. Execution stays within the host’s configured boundaries.
 
-## Experimental MVP
-Twenty-one tools share one pure core across SDK, CLI and experimental legacy stdio MCP. The caller (human or AI) supplies observations, hypotheses and measurements. The engine does not generate ideas with an embedded model or authenticate external sources. No credentials, network calls, automatic code execution or paid API.
+## Hypothesis dossiers
+The tools in this section share one core with the checks above, across SDK, CLI and MCP. The caller (human or AI) supplies observations, hypotheses and measurements. The engine does not generate ideas with an embedded model or authenticate external sources. No credentials, network calls, automatic code execution or paid API.
 
 | Tool | Purpose |
 | --- | --- |
@@ -53,7 +128,7 @@ node src/cli.mjs tools
 echo '{"id":"h1","domain":"education","observation":"long practice sessions","claim":"shorter sessions improve completion","proposer":"researcher"}' | node src/cli.mjs hf_capture
 node src/cli.mjs mcp
 ```
-For MCP clients configure the command `node` with arguments `["/absolute/path/to/HalluciForge/src/cli.mjs","mcp"]`. Experimental legacy protocol (2025-11-25 and earlier); client conformance and modern protocol support are not yet established. Client registry listing is not implied by npm availability.
+For MCP clients configure the command `node` with arguments `["/absolute/path/to/HalluciForge/src/cli.mjs","mcp"]`. The server speaks MCP 2026-07-28 and the older handshake versions back to 2024-11-05. CI connects it with the official TypeScript clients of both generations; other clients have not been tested here. Client registry listing is not implied by npm availability.
 
 SDK: `import { run } from "./src/core.mjs";` then `run("hf_capture", input)`. Pass returned dossier into the next call; the server does not retain state.
 
@@ -108,6 +183,8 @@ The [paired scorer](https://github.com/laaielichter/HalluciForge/pull/6) is an i
 
 An opt-in `hf_provenance` link records the declared claim ID, source ID, relation, and exact excerpt. Identical assertions share one stable link ID and duplicates are collapsed; opposing or unknown relations remain separate. Link IDs fingerprint the assertion tuple, not the underlying source or claim content. The caller supplies links; the tool never infers, verifies, or authorizes them. Ordinary calls without `includeLinks` keep the existing response shape.
 
+The source on `main` is version 0.4.0 with 30 tools. Until 0.4.0 is on npm, use a checkout for everything in the first half of this page.
+
 ## Trust boundaries
 See [the digest examples](https://github.com/laaielichter/HalluciForge/blob/main/docs/digests.md)
 for byte identity and declared experiment criteria.
@@ -118,6 +195,6 @@ Reported support is not truth. Caller-supplied identity and source are not authe
 [Reverseport](https://github.com/laaielichter/Reverseport) and [Godotwright](https://github.com/laaielichter/Godotwright) are independent MIT projects and potential optional integration partners, not dependencies. No runtime integration has been verified.
 
 ## Roadmap
-Independent evidence adapters and authentication, richer model adapters and qualitative evidence, external evaluation sets, modern MCP interoperability and optional Reverseport/Godotwright adapters. Keep integrations optional and prove utility across domains before claiming improvement.
+A measurement of typed claims with real agents, evaluation sets written by others, independent evidence adapters and authentication, qualitative evidence, and optional Reverseport/Godotwright adapters. Keep integrations optional and prove utility across domains before claiming improvement.
 
 [Architecture map](docs/architecture.md) | [Research and design notes](docs/research.md) | [MIT](LICENSE)

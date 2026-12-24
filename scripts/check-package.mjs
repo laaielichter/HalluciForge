@@ -44,6 +44,7 @@ try {
   const catalog = node([cli, "tools"], consumer);
   assert.match(catalog, /hf_capture/u);
   assert.match(catalog, /hf_experiment_register/u);
+  assert.match(catalog, /hf_audit_report/u);
   const initialization = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: {} }) + "\n";
   const firstResponse = JSON.parse(node([cli, "mcp"], consumer, initialization).trim());
   assert.equal(firstResponse.id, 1);
@@ -58,6 +59,9 @@ try {
   assert.equal(links.links.length, 1);
   assert.match(links.links[0].linkId, /^link-v1-[a-f0-9]{64}$/u);
   assert.equal(links.links[0].verified, false);
+  const session = join(consumer, "session.json");
+  writeFileSync(session, JSON.stringify({ report: "Tests pass.", records: [{ id: "t", kind: "command", command: "npm test", exitCode: 0, output: "3 passing" }] }));
+  assert.match(node([cli, "audit", session], consumer), /consistent_with_records/u);
   console.log(`Verified ${manifest.name}@${manifest.version}: exact archive, offline install, SDK, CLI and MCP.`);
 } finally {
   rmSync(work, { recursive: true, force: true });
