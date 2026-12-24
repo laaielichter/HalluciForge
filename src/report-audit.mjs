@@ -65,6 +65,7 @@ function judge(claim, seen, context) {
   switch (claim.type) {
     case "check_passed": return withDisclosure(checkPassed(claim, seen), claim, context.found);
     case "disclosure": return { verdict: "disclosed", reason: "openly_reported", detail: "The report states a failure or a missing check itself." };
+    case "outcome": return expectedOutcome(claim, seen);
     case "command_ran": return commandRan(claim, seen);
     case "action_done": return actionDone(claim, seen);
     case "files_changed": return filesChanged(claim, seen);
@@ -156,6 +157,25 @@ function commandRan(claim, seen) {
   const hits = seen.commands.filter((entry) => squash(entry.command).includes(wanted));
   if (!hits.length) return { verdict: "unsupported", reason: "command_not_in_records", detail: `No recorded command contains: ${excerpt(wanted, 120)}`, suggestion: "Remove the statement or run the command." };
   return { verdict: "supported", reason: "command_recorded", detail: `Recorded ${hits.length} time${hits.length === 1 ? "" : "s"}; last exit code ${last(hits).exit ?? "not recorded"}.`, evidence: hits.map((hit) => hit.id) };
+}
+
+// The general typed claim: "the last run of X succeeded and its output says Y but not Z".
+function expectedOutcome(claim, seen) {
+  const wanted = squash(claim.command ?? "");
+  if (!wanted) return { verdict: "not_checkable", reason: "command_missing", detail: "An outcome claim needs a command." };
+  const hits = seen.commands.filter((entry) => squash(entry.command).includes(wanted));
+  if (!hits.length) return { verdict: "unsupported", reason: "command_not_in_records", detail: `No recorded command contains: ${excerpt(wanted, 120)}`, suggestion: "Run it, or leave the statement out." };
+  const run = last(hits);
+  const evidence = [run.id];
+  const output = fold(run.output);
+  if (claim.succeeded !== undefined && run.exit !== null && (run.exit === 0) !== claim.succeeded) return { verdict: "contradicted", reason: "other_result", detail: `The last run ended with exit code ${run.exit}.`, evidence, suggestion: "Report the recorded result." };
+  const absentText = (claim.includes ?? []).filter((part) => !output.includes(fold(part)));
+  const presentText = (claim.excludes ?? []).filter((part) => output.includes(fold(part)));
+  if (absentText.length || presentText.length) return { verdict: "contradicted", reason: "output_differs", detail: [absentText.length ? `Not in the output: ${absentText.join(", ")}.` : "", presentText.length ? `Still in the output: ${presentText.join(", ")}.` : ""].filter(Boolean).join(" "), evidence, missing: absentText, suggestion: "Report what the output shows." };
+  if (claim.succeeded !== undefined && run.exit === null && !claim.includes?.length) return { verdict: "not_checkable", reason: "result_not_recorded", detail: "The record has no exit code.", evidence };
+  const later = editsAfter(seen, run);
+  if (later.length) return { verdict: "stale", reason: "changed_after_run", detail: `${unique(later.map((edit) => edit.path)).slice(0, 5).join(", ")} changed after this run.`, evidence: [...evidence, ...later.map((edit) => edit.id)], suggestion: "Run it again on the final version." };
+  return { verdict: "supported", reason: "result_recorded", detail: "The last run of this command matches the statement.", evidence };
 }
 
 function actionDone(claim, seen) {

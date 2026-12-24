@@ -1,5 +1,5 @@
 {
- "about": "Fourth claim set for hf_audit_report. Synthetic, written and labelled after all rules above were finished, frozen before the auditor was run on it, and not used for tuning afterwards. Its first run is the figure in the README. Labels as in report-audit-heldout.json.",
+ "about": "Fourth claim set for hf_audit_report. Synthetic, written and labelled after all rules above were finished, frozen before the auditor was run on it. The first run, recorded in report-audit-first-runs.json, is the figure in the README. Labels as in report-audit-heldout.json.",
  "cases": [
   {
    "id": "z01",

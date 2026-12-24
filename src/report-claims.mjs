@@ -121,6 +121,7 @@ function countBefore(textValue) {
 }
 
 // Clauses that assert something but match no rule. They are returned, so that nothing passes in silence.
+const INTENT = /\b(?:I|we|you|ik|we|wij|je|jij|u|someone|iemand)\b|\b(?:should|must|needs? to|todo|to do|recommend|suggest|consider|please|moet(?:en)?)\b/i;
 const SMALL_TALK = /^\W*(?:done|klaar|great|sure|ok(?:ay)?|thanks|bedankt|summary|samenvatting|let me know|laat (?:het )?(?:me|maar) weten|here(?:'s| is| are)|hier (?:is|zijn|staat))\b[^.]{0,40}$/i;
 
 export function extractClaims(report) {
@@ -148,7 +149,7 @@ export function extractClaims(report) {
       else if (kinds.length && good && !planned) for (const kind of kinds) add("check_passed", { check: kind, all: ALL.test(bare), count: kind === "test" || kind === "any" ? countBefore(bare) : null, now: PAST.test(bare) });
       else if (!kinds.length && badNow) add("disclosure", { checks: [], past: PAST.test(bare) });
       const skipped = () => {
-        if (claims.length === before && !planned && words(where.text).length >= 3 && !SMALL_TALK.test(where.text) && !/^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$)/.test(sentence.text) && !/:$/.test(sentence.text)) unchecked.push({ text: where.text, start: where.start, end: where.start + where.text.length });
+        if (claims.length === before && !(planned && INTENT.test(bare)) && words(where.text).length >= 3 && !SMALL_TALK.test(where.text) && !/^\s*(?:#{1,6}\s|\*\*[^*]+\*\*:?\s*$)/.test(sentence.text) && !/:$/.test(sentence.text)) unchecked.push({ text: where.text, start: where.start, end: where.start + where.text.length });
       };
       if (ABSENT.test(bare) && !planned) add("absent", { names: codeNames(value) });
       if (negated || planned) { skipped(); continue; }
