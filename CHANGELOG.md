@@ -24,11 +24,15 @@ HalluciForge now checks claims against evidence instead of only recording them.
 
 Contributions since 0.3.0 that this release builds on:
 
-- @A3GlS: MCP protocol tests, tool catalog parity, malformed JSON tests, the digest guide, the offline SDK example and the negative control.
+- @A3GlS: MCP protocol tests, tool catalog parity, malformed JSON tests, the digest guide, the offline SDK example, the negative control and the preflight walkthrough.
 - @RafalW3bCraft: tests for CLI help, unknown tools and source size limits.
 - @Slayerp1: advertised limits that match the runtime.
 - @HassanImtiaz3: the architecture map.
 - @AndresBarriosProgramacion26: the pull request template.
+- @mahdi-taghi: the example with two reports that disagree, the Brier score explanation and the feature proposal form.
+- @Eljees: the logistics example and the overview of installed, published and source versions.
+- @Ash1-gif: how to look up the input schema of one tool.
+- @17302513901yh-lang: the bug report template.
 
 ## 0.3.0
 
