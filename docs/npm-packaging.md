@@ -1,6 +1,8 @@
 # Packaging and releasing HalluciForge
 
-Use Node.js 22 or later. CI checks the package on Node 22 and 24, but never publishes it.
+Use Node.js 22 or later. CI checks the package on Node 22 and 24. It never publishes by itself: the maintainer starts [the publish workflow](../.github/workflows/publish.yml) by hand on `main`. That workflow tests and publishes the version in `package.json` and then creates the GitHub release. npm must list it as a trusted publisher first, so no token is stored in the repository.
+
+## By hand
 
 From a clean checkout of the intended release commit:
 
