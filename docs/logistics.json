@@ -1,0 +1,14 @@
+{
+  "targetDomain": "logistics",
+  "target": "warehouse picking by aisle",
+  "motifs": ["batching", "dispatch-cutoff"],
+  "analogues": [
+    {
+      "id": "print-queue",
+      "domain": "printing",
+      "principle": "grouping jobs by paper size to reduce changeovers",
+      "motifs": ["batching", "paper-size"],
+      "boundary": "Waiting for a full aisle batch can make an order miss its truck."
+    }
+  ]
+}
