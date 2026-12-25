@@ -23,6 +23,14 @@ NOT JUDGED The limiter follows the design document.
 
 ## Start
 
+Try the published CLI with Node.js 22 or newer, without cloning the repository. Save the [synthetic example session](https://raw.githubusercontent.com/laaielichter/HalluciForge/v0.4.0/examples/session.json) as `session.json`, then open a terminal in that folder:
+
+```sh
+npx halluciforge@0.4.0 audit session.json
+```
+
+This reports two contradicted claims (the failed tests and stale build), one unproven push, and an intentional exit code of 1. The first run may download the package; the audit itself runs locally without a model or API key.
+
 Claude Code, with a skill, the tools and a check on every final message:
 
 ```text
@@ -31,7 +39,7 @@ Claude Code, with a skill, the tools and a check on every final message:
 
 Any other MCP client: clone this repository and start `node /path/to/HalluciForge/src/cli.mjs mcp --tools essential`. [Setup for Codex, Cursor, VS Code, Gemini CLI and agents without MCP](docs/agents.md).
 
-You need Node.js 22 or newer. This page describes version 0.4.0 with 30 tools. The package is also on npm; if [npm](https://www.npmjs.com/package/halluciforge?activeTab=versions) still shows an older version, use the plugin or a clone.
+Version 0.4.0 ships 30 tools and is available on [npm](https://www.npmjs.com/package/halluciforge?activeTab=versions).
 
 ## What it checks
 
