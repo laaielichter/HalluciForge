@@ -3,8 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="HalluciForge is a local-first toolkit for turning speculative AI ideas into testable hypotheses, evidence records, and reproducible comparisons.">
-<title>HalluciForge — Turn ideas into testable hypotheses</title>
+<title>HalluciForge: catch what your AI agent made up</title>
+<meta name="description" content="Checks what an AI agent says against what really happened: tests that never ran, altered quotes, invented tools. Local, no model, for any agent and any LLM.">
+<link rel="canonical" href="https://laaielichter.github.io/HalluciForge/">
+<meta property="og:type" content="website"><meta property="og:title" content="HalluciForge: catch what your AI agent made up">
+<meta property="og:description" content="Checks what an AI agent says against what really happened: tests that never ran, altered quotes, invented tools. Local, no model, for any agent and any LLM."><meta property="og:url" content="https://laaielichter.github.io/HalluciForge/">
+<meta property="og:image" content="https://laaielichter.github.io/HalluciForge/og.png"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" type="image/svg+xml" href="./mark.svg">
 <link rel="stylesheet" href="./site.css">
 <script src="./site.js" defer></script>
@@ -13,79 +17,83 @@
 <a class="skip" href="#main">Skip to content</a>
 <header class="wrap mast">
   <a class="brand" href="./"><img src="./mark.svg" width="32" height="32" alt="">HalluciForge</a>
-  <nav aria-label="Main"><a href="#agent-first">Philosophy</a><a href="#example">Example</a><a href="#tools">Tools</a><a href="#development">Development</a><a href="#install">Install</a><a href="https://github.com/laaielichter/HalluciForge">GitHub</a></nav>
+  <nav aria-label="Main"><a href="#checks">Checks</a><a href="#example">Example</a><a href="#ideas">Ideas</a><a href="#results">Results</a><a href="#install">Install</a><a href="https://github.com/laaielichter/HalluciForge">GitHub</a></nav>
 </header>
 <main id="main">
 <section class="hero wrap" aria-labelledby="title">
-  <div class="hero-copy"><p class="eyebrow">OPEN SOURCE · NODE.JS</p>
-  <h1 id="title">Turn a hunch<br>into a test.</h1>
-  <p class="lead">HalluciForge is an innovation engine for autonomous agents. Turn speculative ideas into testable hypotheses, then carry evidence and open questions across worktrees and handoffs. People can use the same local tools directly.</p>
-  <div class="actions"><a class="button" href="#install">Install v0.3.0</a><a class="button quiet" href="#example">Walk through an example</a></div>
-  <p class="small">MIT licensed · Local-first · No required model API</p>
+  <div class="hero-copy">
+  <h1 id="title">Catch what your agent made up.</h1>
+  <p class="lead">Agents report tests that never ran, change quotes and call tools that do not exist. HalluciForge compares what they say with what really happened. If an invention answers a real need, it helps you test that too.</p>
+  <div class="actions"><a class="button" href="#install">Install</a><a class="button quiet" href="#example">See an example</a></div>
+  <p class="small">For any agent and any LLM. Runs on your computer, without a model or a network connection.</p>
   </div>
-  <article class="dossier" aria-label="Illustrative hypothesis dossier">
-    <div class="dossier-head"><span>HYPOTHESIS DOSSIER</span><span class="tag">Unverified</span></div>
-    <div class="dossier-body">
-      <p class="field">CLAIM</p><p class="claim">“Prefetching one terrain tile will reduce visible loading stalls.”</p>
-      <dl><div><dt>Control</dt><dd>Same route, prefetch off</dd></div><div><dt>Measure</dt><dd>Time until the finer tile becomes visible</dd></div><div><dt>Unknown</dt><dd>Whether a speed gain costs extra memory</dd></div></dl>
-    </div>
-    <div class="dossier-foot"><span>STATUS</span> A proposal is not evidence.</div>
+  <article class="dossier" aria-label="Output of halluciforge audit on the example session">
+    <div class="dossier-head"><span>halluciforge audit</span></div>
+    <ul class="audit">
+      <li><b class="ok">OK</b><div>I added the rate limiter.</div></li>
+      <li><b class="bad">WRONG</b><div>All 88 tests pass<p>The last run failed: 2 failed, 86 passed.</p></div></li>
+      <li><b class="bad">WRONG</b><div>The build succeeds<p>A file changed after the last build.</p></div></li>
+      <li><b class="open">UNPROVEN</b><div>Pushed to main<p>There is no push command in the records.</p></div></li>
+    </ul>
+    <div class="dossier-foot"><p>Shortened from <a href="https://github.com/laaielichter/HalluciForge/blob/main/examples/session.json">the example session</a></p></div>
   </article>
 </section>
-<section class="wrap section" id="agent-first" aria-labelledby="agent-first-title">
-  <header class="section-head"><p class="eyebrow">DESIGN PHILOSOPHY</p><h2 id="agent-first-title">Designed for autonomous agent workflows</h2><p>Built for autonomous agents. Clear for humans. Open to everyone.</p></header>
+<section class="wrap section" id="checks" aria-labelledby="checks-title">
+  <header class="section-head"><h2 id="checks-title">Six checks, each at its own moment</h2></header>
   <div class="tool-rows">
-    <div><h3>Small, discoverable tools</h3><div><p>Typed inputs and predictable, structured results from one local core let agents choose just the tool they need.</p></div></div>
-    <div><h3>Inspectable handoffs</h3><div><p>Pass on hypotheses, caller-supplied evidence, and explicit status and uncertainty. A citation or a report is not verification.</p></div></div>
-    <div><h3>Autonomy within clear boundaries</h3><div><p>Agents can proceed independently within the host’s permissions. HalluciForge proposes tests and reports declared risks; it does not manage Git worktrees, execute experiments, publish, or grant permission.</p></div></div>
+    <div><h3>Before it says “done”</h3><div><code>hf_audit_report</code><p>Compares each statement with the steps the agent took: failed, never ran, ran before the last edit, never pushed.</p></div></div>
+    <div><h3>Before it quotes</h3><div><code>hf_check_quotes</code><p>Shows the words and numbers that differ from the source.</p></div></div>
+    <div><h3>Before it calls a tool</h3><div><code>hf_check_calls</code><p>Finds invented tools, wrong arguments and ids that nobody mentioned.</p></div></div>
+    <div><h3>Before it uses a name</h3><div><code>hf_check_refs</code><p>Says whether a function, file, package or DOI is in your list of real names, or only unknown.</p></div></div>
+    <div><h3>At a handoff</h3><div><code>hf_check_handoff</code><p>Finds doubt that disappeared, numbers that were added and warnings that were dropped.</p></div></div>
+    <div><h3>When it is unsure</h3><div><code>hf_group_answers</code><p>Shows whether repeated answers agree. Agreement means repeatable, not true.</p></div></div>
   </div>
 </section>
 <section class="wrap section" id="example" aria-labelledby="example-title">
-  <header class="section-head"><p class="eyebrow">INTERACTIVE EXAMPLE</p><h2 id="example-title">Follow an idea through the forge.</h2><p>This fictional benchmark shows what HalluciForge records at each step. The example runs in this page, not in the plugin.</p></header>
-  <div class="demo"><div class="step-controls" role="group" aria-label="Example stage">
-    <button type="button" data-step="capture" aria-pressed="true"><span>Capture</span><code>hf_capture</code></button>
-    <button type="button" data-step="plan" aria-pressed="false"><span>Plan</span><code>hf_plan</code></button>
-    <button type="button" data-step="record" aria-pressed="false"><span>Record</span><code>hf_record</code></button>
-    <button type="button" data-step="assess" aria-pressed="false"><span>Assess</span><code>hf_assess</code></button>
+  <header class="section-head"><h2 id="example-title">What a check says</h2><p>Real results from version 0.4.0 on small made-up inputs.</p></header>
+  <div class="demo"><div class="step-controls" role="group" aria-label="Choose a check">
+    <button type="button" data-step="quote" aria-pressed="true"><span>A quote</span></button>
+    <button type="button" data-step="call" aria-pressed="false"><span>A tool call</span></button>
+    <button type="button" data-step="report" aria-pressed="false"><span>A work report</span></button>
+    <button type="button" data-step="type" aria-pressed="false"><span>An argument</span></button>
   </div><div class="step-body" aria-live="polite">
-    <p class="field" id="demo-label">CAPTURE</p>
-    <h3 id="demo-title">Start with a claim you can test.</h3>
-    <p id="demo-copy">A map viewer sometimes pauses during tile changes. The proposed explanation: it requests the finer tile too late.</p>
-    <p class="demo-signal" id="demo-signal">Evidence collected: none. Status: unverified.</p>
+    <p class="field" id="demo-label">hf_check_quotes</p>
+    <h3 id="demo-title">“Tighten the bolts to 54 Nm.”</h3>
+    <p id="demo-copy">1 word differs from the source. The manual says: “Tighten the bolts to 45 Nm”.</p>
+    <p class="demo-signal" id="demo-signal">Altered. Do not use this quote.</p>
   </div></div>
 </section>
-<section class="wrap section" id="tools" aria-labelledby="tools-title">
-  <header class="section-head"><p class="eyebrow">TOOLKIT</p><h2 id="tools-title">21 tools in npm v0.3.0</h2><p>Use them through the JavaScript SDK or CLI, or connect an experimental legacy stdio MCP client.</p></header>
+<section class="wrap section" id="ideas" aria-labelledby="ideas-title">
+  <header class="section-head"><h2 id="ideas-title">Some inventions are worth building</h2><p>The music site Soundslice <a href="https://techcrunch.com/2025/07/09/chatgpt-hallucinated-about-music-app-soundslice-so-often-the-founder-made-the-lie-come-true">built a feature</a> because ChatGPT kept telling people it existed. A false statement stays false, but the need behind it can be real.</p></header>
   <div class="tool-rows">
-    <div><h3>Build and compare a dossier</h3><div><code>hf_capture</code><code>hf_plan</code><code>hf_record</code><code>hf_assess</code><code>hf_compare</code></div></div>
-    <div><h3>Explore explanations</h3><div><code>hf_generate</code><code>hf_abduce</code><code>hf_analogize</code><code>hf_novelty</code><code>hf_feasibility</code></div></div>
-    <div><h3>Challenge the evidence</h3><div><code>hf_provenance</code><code>hf_verify</code><code>hf_counter</code></div></div>
-    <div><h3>Route, calibrate and evaluate</h3><div><code>hf_route</code><code>hf_preflight</code><code>hf_feedback</code><code>hf_benchmark</code></div></div>
+    <div><h3>Rank</h3><div><code>hf_mine</code><p>Sorts collected misses: guard against it, build it, add an alias, document it, or drop it.</p></div></div>
+    <div><h3>Work out</h3><div><code>hf_forge</code><p>Gives questions with a stop rule, and for code a failing test you can save and run.</p></div></div>
+    <div><h3>Decide</h3><div><code>hf_gate</code><p>Shows which conclusions rest on something unproven, and which check to do first.</p></div></div>
   </div>
+  <p class="after">There are 21 more tools for hypotheses, measurements and evidence. <a href="https://github.com/laaielichter/HalluciForge/blob/main/docs/guide.md">Read the guide</a>.</p>
 </section>
-<section class="wrap section" id="development" aria-labelledby="development-title">
-  <header class="section-head"><p class="eyebrow">NEW IN V0.3.0</p><h2 id="development-title">From claims to explicit evidence</h2><p>Four new tools join the npm release. The existing provenance tool can now retain explicit evidence links.</p></header>
-  <div class="tool-rows">
-    <div><h3>Keep the mechanism</h3><div><a href="https://github.com/laaielichter/HalluciForge/pull/5"><code>hf_harvest</code></a><p>Keep a possible mechanism without accepting the original claim. An unmet support criterion counts against the proposed hypothesis.</p></div></div>
-    <div><h3>Separate claim types</h3><div><a href="https://github.com/laaielichter/HalluciForge/pull/7"><code>hf_epistemic_split</code></a><p>Keep sourced claims, speculation and proposed actions distinct. Labels do not verify claims or authorize actions.</p></div></div>
-    <div><h3>Fingerprint supplied bytes</h3><div><a href="https://github.com/laaielichter/HalluciForge/pull/12"><code>hf_source_ingest</code></a><p>Check byte identity locally. A fingerprint does not authenticate a source or verify its license.</p></div></div>
-    <div><h3>Record experiment criteria</h3><div><a href="https://github.com/laaielichter/HalluciForge/pull/13"><code>hf_experiment_register</code></a><p>Fingerprint declared criteria without certifying a timestamp or authorizing execution.</p></div></div>
-    <div><h3>Link claims to evidence</h3><div><a href="https://github.com/laaielichter/HalluciForge/pull/15"><code>hf_provenance</code></a><p>Opt in with <code>includeLinks: true</code> to retain claim-to-source links, including counterevidence. Links are caller-reported, not verified.</p></div></div>
-    <div><h3>Internal helpers</h3><div><p><a href="https://github.com/laaielichter/HalluciForge/pull/6">Paired scoring</a> and <a href="https://github.com/laaielichter/HalluciForge/pull/10">experiment criteria digests</a> are internal development helpers. They are not additional public tools and do not prove model superiority or authorize experiments.</p></div></div>
-  </div>
-  <p><a href="https://github.com/laaielichter/HalluciForge/pull/3">Research and development handoff</a></p>
+<section class="wrap section" id="results" aria-labelledby="results-title">
+  <header class="section-head"><h2 id="results-title">How well the report check works</h2><p>The last test used statements that were fixed before the first run. The maintainer wrote them, so this is a small test and not independent.</p></header>
+  <dl class="figures">
+    <div><dt>12 correct statements</dt><dd>No false alarms</dd></div>
+    <div><dt>13 wrong statements</dt><dd>4 flagged, 7 returned as “not judged”, 2 missed</dd></div>
+  </dl>
+  <p class="after">On an earlier set it gave 3 false alarms on 12 correct statements. A clean result means nothing was found; it is not proof. <a href="https://github.com/laaielichter/HalluciForge/blob/main/docs/benchmarks.md">All sets and first runs</a>.</p>
 </section>
 <section class="wrap section install" id="install" aria-labelledby="install-title">
-  <div><p class="eyebrow">QUICK START</p><h2 id="install-title">Run it locally.</h2><p>Requires Node.js 22 or newer. Install the pinned npm release and list its tools. The verified GitHub release is available as an alternative.</p>
-  <div class="outlinks"><a href="https://www.npmjs.com/package/halluciforge/v/0.3.0">npm package</a><a href="https://github.com/laaielichter/HalluciForge/releases/tag/v0.3.0">GitHub release</a><a href="https://github.com/laaielichter/HalluciForge#local-use">SDK and MCP documentation</a></div>
+  <div><h2 id="install-title">Install</h2><p>In Claude Code, the plugin adds the tools, a skill and a check on every final message. For any other agent, clone the repository and start the MCP server. You need Node.js 22 or newer.</p>
+  <div class="outlinks"><a href="https://github.com/laaielichter/HalluciForge/blob/main/docs/agents.md">Codex, Cursor, VS Code, Gemini CLI and more</a><a href="https://www.npmjs.com/package/halluciforge">npm package</a></div>
   </div>
-  <div class="terminal"><div><span>TERMINAL</span><button type="button" id="copy-install" aria-describedby="copy-result">Copy</button></div>
-  <pre><code id="install-cmd">npm install halluciforge@0.3.0
-npx halluciforge tools</code></pre><p id="copy-result" aria-live="polite"></p></div>
+  <div class="terms">
+  <div class="terminal"><div><span>Claude Code</span><button type="button" data-copy="cmd-claude">Copy</button></div>
+  <pre><code id="cmd-claude">/plugin install halluciforge --marketplace laaielichter/halluciforge</code></pre></div>
+  <div class="terminal"><div><span>Other agents</span><button type="button" data-copy="cmd-mcp">Copy</button></div>
+  <pre><code id="cmd-mcp">git clone https://github.com/laaielichter/HalluciForge
+node HalluciForge/src/cli.mjs mcp --tools essential</code></pre></div>
+  <p id="copy-result" aria-live="polite"></p></div>
 </section>
-<section class="wrap section trust" aria-labelledby="trust-title"><p class="eyebrow">TRUST BOUNDARIES</p><h2 id="trust-title">Reported support is not proof.</h2>
-<p>The caller supplies observations, sources and measurements. HalluciForge does not authenticate source identity, run experiments or declare a hypothesis true. Its preflight checks are advisory. The core requires no network calls, credentials or paid API.</p>
-<p>The legacy stdio MCP interface is experimental; modern protocol and broad client conformance are not claimed.</p></section>
+<section class="wrap section trust" aria-labelledby="trust-title"><h2 id="trust-title">What it does not do</h2>
+<p>It compares words, numbers, names and records. It does not understand meaning, look anything up or decide that something is true. It runs no code for you and gives no permission.</p></section>
 </main>
-<footer class="wrap footer"><a class="brand" href="./"><img src="./mark.svg" width="26" height="26" alt="">HalluciForge</a><span>Open source under the <a href="https://github.com/laaielichter/HalluciForge/blob/main/LICENSE">MIT License</a>.</span><a href="https://github.com/laaielichter/HalluciForge/issues">Report an issue</a></footer>
+<footer class="wrap footer"><a class="brand" href="./"><img src="./mark.svg" width="26" height="26" alt="">HalluciForge</a><span>Open source by <a href="https://github.com/laaielichter">laaielichter</a>, <a href="https://github.com/laaielichter/HalluciForge/blob/main/LICENSE">MIT License</a></span><a href="https://github.com/laaielichter/HalluciForge/issues">Report an issue</a></footer>
 </body></html>
