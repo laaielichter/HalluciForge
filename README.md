@@ -183,6 +183,18 @@ The [paired scorer](https://github.com/laaielichter/HalluciForge/pull/6) is an i
 
 An opt-in `hf_provenance` link records the declared claim ID, source ID, relation, and exact excerpt. Identical assertions share one stable link ID and duplicates are collapsed; opposing or unknown relations remain separate. Link IDs fingerprint the assertion tuple, not the underlying source or claim content. The caller supplies links; the tool never infers, verifies, or authorizes them. Ordinary calls without `includeLinks` keep the existing response shape.
 
+### When two reports disagree
+
+Suppose a dispatch log says every parcel arrived before noon, but the receiving log puts the last delivery at 12:15. Keep both excerpts on the same claim. Label the dispatch report `supports` and the receiving report `contradicts`.
+
+Run the [synthetic SDK example](test/conflicting-evidence.test.mjs) from a checkout:
+
+```sh
+node --test test/conflicting-evidence.test.mjs
+```
+
+With `includeLinks: true`, `hf_provenance` returns both relations in `links`. Follow each `sourceId` back to its excerpt to investigate the discrepancy. Both links remain `verified: false`, even when the reports come from different declared origins.
+
 ## Trust boundaries
 See [the digest examples](https://github.com/laaielichter/HalluciForge/blob/main/docs/digests.md)
 for byte identity and declared experiment criteria.
