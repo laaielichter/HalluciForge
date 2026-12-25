@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- `hf_check_quotes` recognises a rounded number (19.4 for 19.42) and marks it `rounded` with the number in the source. It also reads the cells of comma-separated rows. Before, correct sentences about measurement logs were reported as unsupported.
+- The limits of the number check now say that swapped values go unnoticed in a source with many numbers.
+
 ## 0.4.0
 
 HalluciForge now checks claims against evidence instead of only recording them.

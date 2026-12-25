@@ -1,4 +1,4 @@
-import { excerpt, foldWithMap, numbers, round, sameNumber } from "./text.mjs";
+import { excerpt, foldWithMap, isRounded, numbers, round, sameNumber, sourceNumbers } from "./text.mjs";
 
 // Finds a quote in the supplied sources, or shows how it was changed. Offsets refer to the original source text.
 const TOKEN = /[\p{L}\p{N}]+(?:['.,_-][\p{L}\p{N}]+)*/gu;
@@ -139,11 +139,15 @@ function describe(best) {
 }
 
 function checkNumbers(claim, sources) {
-  const recorded = sources.map((source) => ({ id: source.id, found: numbers(source.original), text: source.original }));
+  const recorded = sources.map((source) => ({ id: source.id, found: sourceNumbers(source.original), text: source.original }));
   return numbers(claim).map((entry) => {
     for (const source of recorded) {
       const hit = source.found.find((other) => sameNumber(entry, other) && entry.percent === other.percent) ?? source.found.find((other) => sameNumber(entry, other));
       if (hit) return { number: entry.raw, inSource: true, sourceId: source.id, context: excerpt(source.text.slice(Math.max(0, hit.index - 50), hit.index + hit.raw.length + 50), 130) };
+    }
+    for (const source of recorded) {
+      const hit = source.found.find((other) => entry.percent === other.percent && isRounded(entry, other));
+      if (hit) return { number: entry.raw, inSource: true, rounded: true, sourceNumber: hit.raw, sourceId: source.id, context: excerpt(source.text.slice(Math.max(0, hit.index - 50), hit.index + hit.raw.length + 50), 130) };
     }
     return { number: entry.raw, inSource: false };
   });
@@ -174,7 +178,7 @@ export function checkQuotes({ sources, items }) {
     problems,
     results,
     nextAction: problems.length ? "Replace altered quotes with the source text, correct the source name, or drop the item." : "The words and numbers are in the sources. Whether they support your conclusion is still your judgement.",
-    limitations: ["Compares words and numbers with the supplied text. It does not judge whether a paraphrase follows from the source, or whether the source is right.", "A number that occurs anywhere in the source counts as present; read its context."],
+    limitations: ["Compares words and numbers with the supplied text. It does not judge whether a paraphrase follows from the source, or whether the source is right.", "A number that occurs anywhere in the source counts as present, also when it belongs to something else; two swapped values are not noticed. In a log or table with many numbers, pass only the lines your sentence is about.", "A number marked rounded is a shorter form of a more precise one in the source; read its context."],
   };
 }
 
