@@ -41,6 +41,23 @@ test("claims: numbers are compared across notations", () => {
   assert.deepEqual(bad.claim.unsupportedNumbers, ["69 million"]);
 });
 
+test("claims: a rounded number is recognised and marked, a different one is not", () => {
+  const log = [{ id: "log", text: "run 1 frame=19.42 stage total=4774.7 longest=27.8 load=16.8" }];
+  const [good, wrong, digit] = quotes([{ id: "a", claim: "19,4 ms per frame, 4775 ms in total" }, { id: "b", claim: "19.5 ms per frame, longest 26 ms" }, { id: "c", claim: "about 5 ms" }], log);
+  assert.equal(good.usable, true);
+  assert.deepEqual(good.claim.numbers.map((entry) => [entry.rounded, entry.sourceNumber]), [[true, "19.42"], [true, "4774.7"]]);
+  assert.deepEqual(wrong.claim.unsupportedNumbers, ["19.5", "26"]);
+  assert.deepEqual(digit.claim.unsupportedNumbers, ["5"]);
+});
+
+test("claims: cells of a comma-separated row are separate numbers, digit groups are not", () => {
+  const [row, invented] = quotes([{ id: "a", claim: "world costs 8.7 ms and leads in 91 frames" }, { id: "b", claim: "world costs 9.8 ms" }], [{ id: "csv", text: "name,nodes,mean,max,frames\nworld,1,8.727,39.0,91" }]);
+  assert.equal(row.usable, true);
+  assert.deepEqual(invented.claim.unsupportedNumbers, ["9.8"]);
+  const [grouped] = quotes([{ id: "a", claim: "sold 234 pieces" }], [{ id: "t", text: "1,234,567,890" }]);
+  assert.deepEqual(grouped.claim.unsupportedNumbers, ["234"]);
+});
+
 const issueTool = { server: "gh", name: "create_issue", trust: "verified", inputSchema: { type: "object", properties: { title: { type: "string" }, labels: { type: "array", items: { type: "string" } }, priority: { enum: ["low", "high"] }, issue_id: { type: "integer" } }, required: ["title"] } };
 const calls = (list, extra = {}) => run("hf_check_calls", { tools: [issueTool], calls: list, ...extra });
 

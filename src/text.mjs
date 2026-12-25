@@ -179,6 +179,35 @@ export function numbers(input) {
   return found;
 }
 
+// Rows such as "main.gd,1,8.727,39.0" read as one long number. Every cell of such a row is looked at on its own.
+// A plain "1,234,567" is left alone: all its later cells have exactly three digits.
+export function sourceNumbers(input) {
+  const found = numbers(input);
+  for (const line of input.matchAll(/[^\r\n]+/g)) {
+    const cells = line[0].split(",");
+    if (cells.length < 4 || cells.slice(1).every((cell) => /^\d{3}$/.test(cell.trim()))) continue;
+    if (cells.filter((cell) => /^\s*-?\d+(?:\.\d+)?\s*$/.test(cell)).length < 2) continue;
+    let at = line.index;
+    for (const cell of cells) {
+      if (/^\s*-?\d+(?:\.\d+)?\s*$/.test(cell)) found.push({ raw: cell.trim(), index: at + cell.search(/\S/), values: [Number(cell)], percent: false });
+      at += cell.length + 1;
+    }
+  }
+  return found;
+}
+
+// True when a number is a shorter notation of a more precise one: 8.7 for 8.727, but not 8.8.
+// One digit says too little: 4 would match any number between 3.5 and 4.5.
+export function isRounded(short, precise) {
+  const decimals = (raw) => (/^-?\d+[.,](\d+)$/.exec(raw)?.[1] ?? "").length;
+  if (/[.,' ]\d{3}$/.test(short.raw) || !/^-?\d+(?:[.,]\d+)?$/.test(short.raw) || !/^-?\d+[.,]\d+$/.test(precise.raw)) return false;
+  if (short.raw.replace(/\D/g, "").replace(/^0+/, "").length < 2) return false;
+  const kept = decimals(short.raw);
+  if (decimals(precise.raw) <= kept) return false;
+  const value = (raw) => Number(raw.replace(",", "."));
+  return Math.abs(value(short.raw) - value(precise.raw)) <= 0.5 * 10 ** -kept + 1e-9;
+}
+
 export const sameNumber = (a, b) => a.values.some((x) => b.values.some((y) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(x), Math.abs(y))));
 
 export const excerpt = (input, max = 160) => {

@@ -29,6 +29,8 @@ Typed claim examples:
 
 Call `hf_check_quotes` with the source text and your quotes or sentences. Replace an `altered` quote with the source text. Never keep a quote with a `meaningRisks` entry.
 
+For numbers from a log or table, pass only the lines that the sentence is about. In a whole log almost any number occurs somewhere, so two swapped values are not noticed.
+
 ## Before you use a tool or name you are not sure about
 
 - Tool call: `hf_check_calls` with the real tool list. A refused call is not repaired for you; choose from the suggestions yourself.
