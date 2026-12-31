@@ -67,7 +67,7 @@ const readRows = (file) => {
 };
 
 async function main() {
-  if (!mode || mode === "--help" || mode === "help") return console.log(HELP);
+  if (!mode || mode === "--help" || mode === "help" || rest.includes("--help")) return console.log(HELP);
   if (mode === "--version") return console.log(manifest.version);
   if (mode === "mcp") {
     const { tools } = options(rest, { tools: "value" });
