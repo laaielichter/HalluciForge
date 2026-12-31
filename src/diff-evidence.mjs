@@ -10,6 +10,9 @@ export const MANIFEST = /(?:^|\/)(?:package\.json|pyproject\.toml|setup\.(?:py|c
 const unquote = (path) => (/^".*"$/.test(path) ? path.slice(1, -1).replace(/\\(["\\])/g, "$1") : path);
 const clean = (path) => unquote(path.replace(/\t.*$/, "").trim()).replace(/^[abciow]\//, "");
 
+const coordinateError = () => new Error('Invalid arguments: "diff" contains unsupported hunk coordinates.');
+const safeRange = (start, count) => Number.isSafeInteger(start) && Number.isSafeInteger(count) && (count === 0 || count - 1 <= Number.MAX_SAFE_INTEGER - start);
+
 export function parseDiff(diff) {
   const files = [];
   let file = null;
@@ -17,7 +20,11 @@ export function parseDiff(diff) {
   let right = 0;
   let at = 0;
   const open = (path) => { file = { path, status: "modified", binary: false, added: [], removed: [], hunks: [] }; files.push(file); return file; };
-  const keep = (op, text) => { file.hunks.at(-1).lines.push({ op, text, ...(op === "-" ? {} : { line: at }) }); if (op !== "-") at += 1; };
+  const keep = (op, text) => {
+    if (op !== "-" && !Number.isSafeInteger(at)) throw coordinateError();
+    file.hunks.at(-1).lines.push({ op, text, ...(op === "-" ? {} : { line: at }) });
+    if (op !== "-") at += 1;
+  };
   for (const line of diff.split("\n").map((value) => value.replace(/\r$/, ""))) {
     // Inside a hunk the counters decide, so that a removed line such as "-- old" is not read as a file header.
     if (file && (left > 0 || right > 0)) {
@@ -29,8 +36,16 @@ export function parseDiff(diff) {
     }
     const head = /^diff --git (?:"?a\/.+?"?) ("?b\/.+)$/.exec(line);
     if (head) { open(clean(head[1])); file.git = true; continue; }
-    const hunk = /^@@ -\d+(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/.exec(line);
-    if (hunk) { if (file) { left = Number(hunk[1] ?? 1); right = Number(hunk[3] ?? 1); at = Number(hunk[2]); file.hunks.push({ context: hunk[4], lines: [] }); } continue; }
+    const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/.exec(line);
+    if (hunk) {
+      if (file) {
+        const [oldStart, oldCount, newStart, newCount] = [hunk[1], hunk[2] ?? 1, hunk[3], hunk[4] ?? 1].map(Number);
+        // Unrepresentable coordinates cannot be used as evidence about source lines.
+        if (!safeRange(oldStart, oldCount) || !safeRange(newStart, newCount)) throw coordinateError();
+        left = oldCount; right = newCount; at = newStart; file.hunks.push({ context: hunk[5], lines: [] });
+      }
+      continue;
+    }
     if (line.startsWith("--- ")) {
       if (!file?.git || file.old !== undefined) open("");
       file.old = clean(line.slice(4));
