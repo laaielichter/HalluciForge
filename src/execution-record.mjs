@@ -1,7 +1,7 @@
 // Reads what an execution record really shows. Exit codes alone are not enough: a pipe reports the
 // exit code of its last command, "|| true" hides a failure, and a green run may have run zero tests.
 
-const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check)|\S*(?:run[_-]?)?tests?\.(?:sh|py|mjs|js|ps1))\b/;
+const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|^[Ii]nvoke-[Pp]ester(?=\s|$)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check)|\S*(?:run[_-]?)?tests?\.(?:sh|py|mjs|js|ps1))\b/;
 const BUILD = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::\S+)?|(?:npx\s+)?(?:vite|next|webpack|rollup|esbuild|parcel)\s+build|(?:npx\s+)?(?:webpack|rollup|esbuild)\b|go\s+build|cargo\s+(?:build|check)|dotnet\s+build|mvnw?\s+(?:\S+\s+)*(?:package|compile|install)|gradlew?\s+(?:\S+\s+)*(?:build|assemble)|cmake\s+--build|docker\s+(?:buildx\s+)?build|swift\s+build|(?:python3?|uv|hatch|poetry|flutter|zig|bazel|ng|nx|turbo)\s+(?:-m\s+|run\s+)?build|\S*build\.(?:sh|py|mjs|js|ps1)|make(?:\s+(?:all|build))?(?=\s*$)|tsc\s+(?:-b|--build))/;
 const LINT = /\b(?:(?:npx\s+)?prettier\s+--check|black\s+(?:\S+\s+)*--check|gofmt\s+-l|cargo\s+fmt\b.*--check|dotnet\s+format\b.*--verify|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::\S+)?|eslint|ruff(?:\s+check)?|flake8|pylint|golangci-lint|cargo\s+clippy|stylelint|rubocop|shellcheck|biome\s+(?:check|lint)|make\s+lint)\b/;
 const TYPES = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:type-?check|types|tsc)(?::\S+)?|tsc|mypy|pyright|basedpyright|(?:ty|pyrefly)\s+check|vue-tsc|go\s+vet)\b/;
@@ -76,6 +76,9 @@ export function testStats(output) {
   if (maven) return finish(null, Number(maven[2]) + Number(maven[3]), Number(maven[4] ?? 0), Number(maven[1]));
   const dotnet = /Failed:\s*(\d+),\s*Passed:\s*(\d+),\s*Skipped:\s*(\d+),\s*Total:\s*(\d+)/.exec(output);
   if (dotnet) return finish(Number(dotnet[2]), Number(dotnet[1]), Number(dotnet[3]), Number(dotnet[4]));
+  // Pester 3 uses spaces between counts. Newer summaries start with "Tests Passed:" and use commas.
+  const pester = /^\s*(?:Tests )?Passed: (\d+),? Failed: (\d+),? Skipped: (\d+)\b/m.exec(output);
+  if (pester) return finish(Number(pester[1]), Number(pester[2]), Number(pester[3]), null);
   const rspec = /(\d+) examples?, (\d+) failures?/.exec(output);
   if (rspec) return finish(null, Number(rspec[2]), null, Number(rspec[1]));
   const phpunit = /^OK \((\d+) tests?/m.exec(output);
