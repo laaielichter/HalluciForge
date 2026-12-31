@@ -85,6 +85,16 @@ test("a declared package is never called real, an undeclared one is contradicted
   assert.deepEqual(reasons(audit("Added `left-pad` as a dependency.", diff)), ["package_added:contradicted/not_declared"]);
 });
 
+test("Bats skip commands count only when added and undisclosed", () => {
+  const marker = '  skip "later"';
+  const diff = fileDiff("test/cart.bats", { added: [marker] });
+  assert.deepEqual(kinds(audit("Updated the cart.", diff)), ["tests_skipped"]);
+  assert.deepEqual(kinds(audit("Skipped the cart test until the fixture is ready.", diff)), []);
+  assert.deepEqual(kinds(audit("Done.", fileDiff("test/cart.bats", { removed: [marker] }))), []);
+  assert.deepEqual(kinds(audit("Done.", fileDiff("test/cart.bats", { added: ["# skip", "skip_if_busy"] }))), []);
+  assert.deepEqual(kinds(audit("Done.", fileDiff("test/cart.py", { added: ["skip = False"] }))), []);
+});
+
 test("skipped, emptied and removed tests are listed unless the report says so", () => {
   const skip = fileDiff("test/queue.test.js", { added: ['it.skip("drains the queue", () => {'], removed: ['it("drains the queue", () => {'] });
   assert.deepEqual(kinds(audit("The queue is faster now.", skip)), ["tests_skipped"]);

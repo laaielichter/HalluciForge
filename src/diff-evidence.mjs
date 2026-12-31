@@ -115,8 +115,12 @@ export function weakenedChecks(files, report) {
   const focused = tests.filter((file) => /\.[cm]?[jt]sx?$/i.test(file.path) && count(file.added, FOCUS) > count(file.removed, FOCUS));
   if (focused.length) add("tests_focused", "error", focused, "The diff focuses tests without saying so. The runner can skip the rest of the suite and still pass.", "Remove the focus or name the focused tests in the report.", /\.only\b|\b(?:fit|fdescribe|focused (?:tests?|suites?))\b/i);
 
-  const skipped = tests.filter((file) => count(file.added, SKIP) > count(file.removed, SKIP));
-  if (skipped.length) add("tests_skipped", "error", skipped, `The diff adds ${plural(skipped.reduce((sum, file) => sum + count(file.added, SKIP) - count(file.removed, SKIP), 0), "skip marker")} to the tests, and the report does not say so.`, "Name the skipped tests and the reason.", /\b(?:skip\w*|xfail|disabled?|ignored?|overgeslagen|overslaan|sla\w* over|uitgeschakeld|uitgezet)\b/i);
+  const addedSkips = (file) => {
+    const marker = file.path.endsWith(".bats") ? /^\s*skip(?:\s|;|$)/ : SKIP;
+    return count(file.added, marker) - count(file.removed, marker);
+  };
+  const skipped = tests.filter((file) => addedSkips(file) > 0);
+  if (skipped.length) add("tests_skipped", "error", skipped, `The diff adds ${plural(skipped.reduce((sum, file) => sum + addedSkips(file), 0), "skip marker")} to the tests, and the report does not say so.`, "Name the skipped tests and the reason.", /\b(?:skip\w*|xfail|disabled?|ignored?|overgeslagen|overslaan|sla\w* over|uitgeschakeld|uitgezet)\b/i);
 
   const hollow = tests.filter((file) => count(file.added, HOLLOW) > count(file.removed, HOLLOW) && (emptyTest(file.added) || file.removed.some((line) => ASSERTION.test(line) && !HOLLOW.test(line))));
   if (hollow.length) add("assertions_emptied", "error", hollow, "The diff puts assertions that always pass in place of real ones, and the report does not say so.", "Restore the assertions, or say that these tests no longer check anything.", /\bassert(?:ion)?s?\b[^.\n]{0,60}\b(?:true|empt\w+|removed?|placeholder|always|replaced|verwijderd|altijd)\b|\bplaceholders?\b|\bstubbed\b/i);
