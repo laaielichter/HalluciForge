@@ -9,7 +9,7 @@ import { nearest } from "./text.mjs";
 import { realName } from "./tool-names.mjs";
 import { PROFILES, selectTools } from "./tools.mjs";
 
-const CHECK_FORMATS = ["text", "json", "markdown", "sarif", "github"];
+const CHECK_FORMATS = ["text", "json", "markdown", "sarif", "github", "junit"];
 const HELP = `halluciforge check | tools | mcp | audit | scan | names | measure | misses | mine | replay | hook | <tool-name>
 Pass JSON arguments via stdin.
 

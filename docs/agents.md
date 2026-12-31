@@ -34,9 +34,11 @@ It reads the change with git and shows: functions and imports that do not exist 
 | `--base main` | Everything since the branch left `main`. The default is everything that is not committed |
 | `--online` | Look up added packages in npm, PyPI, crates.io, RubyGems or Packagist. Only the name is sent. Private registries are never asked. Behind a proxy, set `NODE_USE_ENV_PROXY=1` |
 | `--strict` | Exit with 1 also for things that are only unproven |
-| `--format` | `text`, `json`, `markdown`, `sarif` or `github` |
+| `--format` | `text`, `json`, `markdown`, `sarif`, `github` or `junit` |
 
 The exit code is 0 when nothing is wrong, 1 when something is, and 2 when it could not run. In the JSON, walk through `problems`: each has a `level`, a `kind`, a place, a `detail` and a `fix`. `notJudged` lists the sentences that nobody checked.
+
+For a build server that accepts JUnit XML, run `halluciforge check --format junit > findings.xml`. Each finding is a failed test case, labelled as an error or unproven warning. A report with no findings has zero failures. The command's exit codes are unchanged: warnings alone exit 0 unless `--strict` is passed. Text that XML 1.0 cannot represent is replaced with the replacement character (�).
 
 It starts git and Python, both from outside your folder, and runs no code of your project or of a package. Names are read from the source of the installed packages; without Python 3.10 or newer, Python code is skipped and a note says so.
 

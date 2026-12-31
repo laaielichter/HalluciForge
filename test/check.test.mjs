@@ -80,6 +80,60 @@ test("the command has exit codes and four formats, and does not pass on markup",
   assert.doesNotMatch(shown, /<img|@someone|https:\/\/example|[^\\]\| b/);
 });
 
+test("JUnit gives one uniquely named failing case per finding and XML-escapes arbitrary report text", () => {
+  const result = { problems: [
+    { level: "error", kind: 'name<&"', path: 'dir/<"x&\n>.mjs', line: 7, claim: "A's <claim> & ]]> 🚀", detail: "Invalid \u0000\u000b\uD800\uFFFE and allowed \t\r\n", fix: 'Use "real" & retry.' },
+    { level: "warning", kind: 'name<&"', path: 'dir/<"x&\n>.mjs', line: 7, detail: "Not proven", fix: "Check evidence" },
+    { level: "warning", kind: "report", claim: "</failure><testcase>", detail: "Insufficient evidence" },
+  ], notJudged: [{ text: "Unjudged statement" }], confirmed: [{ text: "Supported statement" }] };
+  const xml = FORMATS.junit(result);
+  assert.equal(xml, [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<testsuite name="HalluciForge" tests="3" failures="3" errors="0" skipped="0">',
+    '  <testcase classname="HalluciForge" name="1. name&lt;&amp;&quot;: dir/&lt;&quot;x&amp;&#10;&gt;.mjs:7">',
+    '    <failure type="error" message="Wrong: Invalid ���� and allowed &#9;&#13;&#10;">A&apos;s &lt;claim&gt; &amp; ]]&gt; 🚀&#10;Invalid ���� and allowed &#9;&#13;&#10;&#10;Use &quot;real&quot; &amp; retry.</failure>',
+    '  </testcase>',
+    '  <testcase classname="HalluciForge" name="2. name&lt;&amp;&quot;: dir/&lt;&quot;x&amp;&#10;&gt;.mjs:7">',
+    '    <failure type="warning" message="Unproven: Not proven">Not proven&#10;Check evidence</failure>',
+    '  </testcase>',
+    '  <testcase classname="HalluciForge" name="3. report: &lt;/failure&gt;&lt;testcase&gt;">',
+    '    <failure type="warning" message="Unproven: Insufficient evidence">&lt;/failure&gt;&lt;testcase&gt;&#10;Insufficient evidence</failure>',
+    '  </testcase>',
+    '</testsuite>',
+  ].join("\n"));
+  assert.equal(FORMATS.junit({ problems: [] }), '<?xml version="1.0" encoding="UTF-8"?>\n<testsuite name="HalluciForge" tests="0" failures="0" errors="0" skipped="0">\n</testsuite>');
+});
+
+test("check --format junit writes a passing suite with no findings and keeps exit-code rules", (t) => {
+  const root = repository(t, START);
+  const run = (args = []) => spawnSync(process.execPath, [CLI, "check", root, "--format", "junit", ...args], { encoding: "utf8", env: { ...process.env, HALLUCIFORGE_ONLINE: "0" } });
+  const empty = run();
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.equal(empty.stderr, "");
+  assert.match(empty.stdout, /<testsuite name="HalluciForge" tests="0" failures="0" errors="0" skipped="0">/);
+  assert.doesNotMatch(empty.stdout, /<testcase/);
+
+  put(root, { "package.json": '{"name":"w","dependencies":{"reactt":"1.0.0"}}\n' });
+  const warning = run();
+  assert.equal(warning.status, 0, warning.stderr);
+  assert.match(warning.stdout, /<testsuite name="HalluciForge" tests="1" failures="1"/);
+  assert.match(warning.stdout, /<failure type="warning" message="Unproven:/);
+  const strict = run(["--strict"]);
+  assert.equal(strict.status, 1, strict.stderr);
+  assert.equal(strict.stdout, warning.stdout);
+
+  put(root, { "main.mjs": 'import { unreal } from "./util.mjs";\nunreal();\n' });
+  const error = run();
+  assert.equal(error.status, 1, error.stderr);
+  assert.match(error.stdout, /<testsuite name="HalluciForge" tests="2" failures="2"/);
+  assert.match(error.stdout, /name="1\. name_does_not_exist: main.mjs:1"/);
+  assert.match(error.stdout, /<failure type="error" message="Wrong:/);
+  assert.equal((error.stdout.match(/<testcase /g) ?? []).length, 2);
+  assert.equal(error.stderr, "");
+  const help = spawnSync(process.execPath, [CLI, "--help"], { encoding: "utf8" });
+  assert.match(help.stdout, /--format [^\n]*\bjunit\b/);
+});
+
 // A session in the log format of Claude Code, with edits at the given paths.
 function session(root, { edits, said, commands = [], before = [] }) {
   const at = new Date(Date.now() - 1000).toISOString();
