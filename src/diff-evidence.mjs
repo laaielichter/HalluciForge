@@ -65,6 +65,8 @@ export function nameInDiff(files, name) {
   const defines = new RegExp(`(?:^|[^\\w$])(?:${DEFINES})\\b\\s*\\*?\\s*(?:\\([^)]*\\)\\s*)?${edge(id)}|^\\s*(?:[\\w<>\\[\\],.?*&:]+\\s+)*${edge(id)}\\s*(?:<[^>]*>\\s*)?(?:[:=(]|$)`);
   const mentions = new RegExp(edge(id));
   // A minified line defines nothing that a report would name; it is only searched for the name.
+  if (files.some((file) => file.path.endsWith(".proto") && file.added.some((line) =>
+    line.length <= 1000 && /^\s*message\s+([A-Za-z_]\w*)\s*\{/.exec(line)?.[1] === id))) return "defined";
   const lines = files.flatMap((file) => file.added);
   if (lines.some((line) => line.length <= 1000 && (defines.test(line) || /^\s*defmodule\s+([A-Z]\w*(?:\.[A-Z]\w*)*)\s+do\b/.exec(line)?.[1] === name))) return "defined";
   return lines.some((line) => mentions.test(line)) ? "mentioned" : "absent";

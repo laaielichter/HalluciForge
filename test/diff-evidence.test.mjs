@@ -40,6 +40,14 @@ test("definitions are recognised in several languages; a mere use is not a defin
   assert.equal(nameInDiff(files, "parse"), "absent");
 });
 
+test("Protobuf messages define a type, unlike fields that use it or prose", () => {
+  const check = (line, path = "cart.proto") => nameInDiff(parseDiff(fileDiff(path, { added: [line] })), "CartLine");
+  assert.equal(check("message CartLine {"), "defined");
+  assert.equal(check("  repeated CartLine items = 1;"), "mentioned");
+  assert.equal(check("// message CartLine {"), "mentioned");
+  assert.equal(check("message CartLine {", "notes.md"), "mentioned");
+});
+
 test("Elixir defmodule defines the full alias, unlike a use or a module with the same final name", () => {
   const check = (line) => nameInDiff(parseDiff(fileDiff("cart.ex", { added: [line] })), "Shop.Cart");
   assert.equal(check("defmodule Shop.Cart do"), "defined");
