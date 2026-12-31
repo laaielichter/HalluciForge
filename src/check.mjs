@@ -56,6 +56,23 @@ export const FORMATS = {
     ...result.problems.map((entry) => `::${entry.level} title=HalluciForge${entry.path ? `,file=${property(entry.path)},line=${entry.line ?? 1}` : ""}::${message(`${entry.claim ? `"${entry.claim}": ` : ""}${entry.detail}${entry.fix ? ` ${entry.fix}` : ""}`)}`),
     `HalluciForge: ${result.status}, ${result.basis.filesInDiff} changed files, ${result.basis.namesChecked} names checked, ${result.problems.length} problems.`,
   ].join("\n"),
+  // Test-report readers treat a finding as a failed case. Keep its error/unproven distinction in the failure.
+  junit: (result) => [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    `<testsuite name="HalluciForge" tests="${result.problems.length}" failures="${result.problems.length}" errors="0" skipped="0">`,
+    ...result.problems.flatMap((entry, index) => {
+      const where = place(entry) || entry.claim;
+      const name = `${index + 1}. ${entry.kind}${where ? `: ${where}` : ""}`;
+      const summary = `${entry.level === "error" ? "Wrong" : "Unproven"}: ${entry.detail}`;
+      const detail = [entry.claim, entry.detail, entry.fix].filter(Boolean).join("\n");
+      return [
+        `  <testcase classname="HalluciForge" name="${xml(name)}">`,
+        `    <failure type="${xml(entry.level)}" message="${xml(summary)}">${xml(detail)}</failure>`,
+        "  </testcase>",
+      ];
+    }),
+    "</testsuite>",
+  ].join("\n"),
   sarif: (result, version) => JSON.stringify({
     $schema: "https://json.schemastore.org/sarif-2.1.0.json", version: "2.1.0",
     runs: [{
@@ -64,6 +81,11 @@ export const FORMATS = {
     }],
   }),
 };
+// XML 1.0 cannot represent some code points, even as character references. Replace those before escaping;
+// use references for whitespace too, so attribute values survive XML's whitespace normalization.
+const xml = (value) => String(value)
+  .replace(/[^\u0009\u000A\u000D\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "\uFFFD")
+  .replace(/[&<>"'\t\r\n]/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;", "\t": "&#9;", "\r": "&#13;", "\n": "&#10;" })[char]);
 const message = (value) => String(value).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 const property = (value) => message(value).replace(/:/g, "%3A").replace(/,/g, "%2C");
 // Words from a report or a file name are shown as text: no links, mentions or HTML of somebody else in a comment.
