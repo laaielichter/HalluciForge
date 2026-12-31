@@ -17,6 +17,27 @@ test("Python type checks count successful and failed runs but not printed comman
   }
 });
 
+test("Invoke-Pester reports failures even when PowerShell exits successfully", () => {
+  // Summary lines from two local Pester 3.4 runs.
+  const passed = "Passed: 1 Failed: 0 Skipped: 0 Pending: 0 Inconclusive: 0";
+  const failed = "Passed: 1 Failed: 1 Skipped: 0 Pending: 0 Inconclusive: 0";
+  const check = (line, output) => list(audit("All tests pass.", [command("t", line, 0, output)]));
+  assert.deepEqual(check("Invoke-Pester", passed), ["check_passed:supported/last_run_passed"]);
+  assert.deepEqual(check("Invoke-Pester", failed), ["check_passed:contradicted/last_run_failed"]);
+  assert.deepEqual(list(audit("12 tests passed.", [command("t", "Invoke-Pester", 0, passed)])), ["check_passed:contradicted/count_differs"]);
+  assert.deepEqual(check("invoke-pester -CI", ""), ["check_passed:supported/last_run_passed"]);
+  assert.deepEqual(check("grep Invoke-Pester notes.txt", passed), ["check_passed:unsupported/no_such_run"]);
+  assert.deepEqual(check("Get-Help Invoke-Pester", ""), ["check_passed:unsupported/no_such_run"]);
+});
+
+test("Pester's comma-separated summary distinguishes failures, skips and empty runs", () => {
+  const check = (output) => list(audit("All tests pass.", [command("t", "Invoke-Pester", 0, output)]));
+  assert.deepEqual(check("Tests Passed: 12, Failed: 0, Skipped: 0"), ["check_passed:supported/last_run_passed"]);
+  assert.deepEqual(check("Tests Passed: 12, Failed: 1, Skipped: 0"), ["check_passed:contradicted/last_run_failed"]);
+  assert.deepEqual(check("Tests Passed: 12, Failed: 0, Skipped: 1"), ["check_passed:overstated/tests_skipped"]);
+  assert.deepEqual(check("Tests Passed: 0, Failed: 0, Skipped: 0"), ["check_passed:contradicted/nothing_ran"]);
+});
+
 test("a result is compared with the run of the files that the statement names", () => {
   assert.deepEqual(list(audit("`vitest run src/cart.spec.ts` passed.", [vitest("vitest run src/user.spec.ts", 9)])), ["check_passed:unsupported/other_files_run"]);
   assert.deepEqual(list(audit("`vitest run src/cart.spec.ts` passed.", [vitest("vitest run src/cart.spec.ts src/user.spec.ts", 9)])), ["check_passed:supported/last_run_passed"]);
