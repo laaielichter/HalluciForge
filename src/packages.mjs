@@ -49,20 +49,24 @@ function npmName(name, range) {
 // Read only block mappings at catalog.<package> or catalogs.<group>.<package>.
 function pnpmCatalogs(source) {
   const names = [], parents = [];
+  let rootIndent;
   for (const line of source.replace(/^\uFEFF/, "").split(/\r?\n/)) {
     const indent = line.search(/\S/);
-    if (indent < 0 || line[indent] === "#") continue;
+    if (indent < 0 || line[indent] === "#" || /^---(?:\s|$)/.test(line)) continue;
+    rootIndent ??= indent;
     while (parents.length && parents.at(-1).indent >= indent) parents.pop();
-    if (indent && !parents.length) continue;
+    if (!parents.length && indent !== rootIndent) continue;
     const field = /^(?:"([^"]+)"|'([^']+)'|([^"':#\s]+))\s*:(?:\s+(.*))?$/.exec(line.slice(indent).trimEnd());
     if (!field) continue;
     const key = field[1] ?? field[2] ?? field[3];
-    const value = (field[4] ?? "").split(/(?:^|\s)#/, 1)[0].trim();
-    if (!value) { parents.push({ indent, key }); continue; }
+    const raw = field[4] ?? "";
+    const scalar = /^(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?$/.exec(raw);
+    const value = scalar?.[1] ?? scalar?.[2] ?? raw.split(/(?:^|\s)#/, 1)[0].trim();
+    if (!value && !scalar) { parents.push({ indent, key }); continue; }
     const depth = parents[0]?.key === "catalog" ? 1 : parents[0]?.key === "catalogs" ? 2 : 0;
     if (!depth || parents.length !== depth) continue;
-    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(key) || /^(?:[\[{&!]|\*\S|[|>][-+]?\d?$)/.test(value)) continue;
-    names.push(npmName(key, value.replace(/^(["'])(.*)\1$/, "$2")));
+    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(key) || (!scalar && /^(?:[\[{&!]|\*\S|[|>][-+]?\d?$)/.test(value))) continue;
+    names.push(npmName(key, value));
   }
   return names;
 }

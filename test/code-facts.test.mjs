@@ -98,6 +98,19 @@ test("pnpm catalog entries are scoped to direct packages, not other workspace se
   assert.deepEqual(addedPackages(path, workspace, workspace.replace("vite: ^6", "vite: ^7")), []);
 });
 
+test("pnpm catalog mappings may start below the document margin", () => {
+  const workspace = [
+    "---", "# Packages", "  catalog:", "    react: ^19", "  catalogs:", "    tools:", "      vite: ^6",
+    "  settings:", "    catalog:", "      unrelated: ^1",
+  ].join("\n");
+  assert.deepEqual(declaredIn("pnpm-workspace.yaml", workspace), ["react", "vite"]);
+});
+
+test("pnpm catalog comments can follow closing quotes directly", () => {
+  const workspace = "catalog:\n  other: 'npm:lodash@^4'# alias\n  local: \"workspace:*\"# local\n  link: 'file:../lib' # local";
+  assert.deepEqual(declaredIn("pnpm-workspace.yaml", workspace), ["lodash"]);
+});
+
 test("a private registry is never asked, and an installed package is known without asking", (t) => {
   const root = folder(t, { ".npmrc": "@me:registry=https://npm.example.com\n", "node_modules/here/package.json": "{}", "package.json": "{}" });
   const entry = (name) => ({ name, ecosystem: "npm", path: "package.json" });

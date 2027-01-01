@@ -73,7 +73,7 @@ test("check follows new npm dependencies in default and named pnpm catalogs", as
     "packages/app/package.json": '{"dependencies":{"stable":"catalog:","cat-example":"catalog:","other":"catalog:tools"}}\n',
     "pnpm-workspace.yaml": [
       "packages:", "  - packages/*", "catalog:", "  stable: ^2", "  cat-example: ^1",
-      "  local: workspace:*", "  '@internal/tool': '1'", "catalogs:", "  tools:", "    other: 'npm:real-example@^2' # alias",
+      "  local: workspace:*", "  '@internal/tool': '1'", "catalogs:", "  tools:", "    other: 'npm:real-example@^2'# alias",
       "  web:", "    cat-example: ^3", "overrides:", "  unrelated: ^1", "",
     ].join("\n"),
   });
