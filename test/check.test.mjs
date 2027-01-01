@@ -78,6 +78,19 @@ test("check --staged reads both the importing file and its dependencies from the
   assert.match(conflicting.stderr, /--staged.*--base|--base.*--staged/);
 });
 
+test("staged imports still see installed packages next to the original importer", async (t) => {
+  const root = repository(t, { ".gitignore": "node_modules/\n" });
+  put(root, {
+    "apps/web/node_modules/dep/package.json": '{"name":"dep","main":"index.js"}',
+    "apps/web/node_modules/dep/index.js": "export const real = 1;\n",
+    "apps/web/start.mjs": 'import { invented } from "dep";\n',
+  });
+  git(root, "add", "apps/web/start.mjs");
+  assert.deepEqual(kinds(await checkWork({ folder: root })), ["name_does_not_exist"]);
+  put(root, { "apps/web/start.mjs": 'import { real } from "dep";\n' });
+  assert.deepEqual(kinds(await checkWork({ folder: root, staged: true })), ["name_does_not_exist"]);
+});
+
 test("staged dependency checks never look up an unstaged package", async (t) => {
   const root = repository(t, START);
   put(root, { "package.json": '{"dependencies":{"in-index":"1.0.0"}}\n' });
@@ -94,6 +107,17 @@ test("staged dependency checks never look up an unstaged package", async (t) => 
 });
 
 const python = ["python3", "python"].find((name) => spawnSync(name, ["-I", "-c", "import sys; sys.exit(sys.version_info < (3, 10))"]).status === 0);
+test("staged Python imports see the repository's installed packages", { skip: !python && "Python 3.10 or newer is needed" }, async (t) => {
+  const root = repository(t, { ".gitignore": ".venv/\n" });
+  put(root, {
+    ".venv/Lib/site-packages/example_dep/__init__.py": "def real(): pass\n",
+    "main.py": "from example_dep import invented\n",
+  });
+  git(root, "add", "main.py");
+  assert.deepEqual(kinds(await checkWork({ folder: root })), ["name_does_not_exist"]);
+  assert.deepEqual(kinds(await checkWork({ folder: root, staged: true })), ["name_does_not_exist"]);
+});
+
 test("staged Python is checked even if removed from disk", { skip: !python && "Python 3.10 or newer is needed" }, async (t) => {
   const root = repository(t, { "helper.py": "def real(): pass\n" });
   put(root, { "main.py": "from helper import invented\n" });

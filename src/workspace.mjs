@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -32,8 +32,8 @@ const SAFE = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.q
 function gitIn(folder, seconds = 60) {
   const path = program(["git"], folder);
   if (!path) throw new Error("git was not found");
-  return (args, { ok = false, input, encoding = "utf8" } = {}) => {
-    const done = spawnSync(path, [...SAFE, "-C", folder, ...args], { input, encoding, maxBuffer: 200_000_000, timeout: seconds * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat", LC_ALL: "C" }, windowsHide: true });
+  return (args, { ok = false, input, encoding = "utf8", output = "pipe" } = {}) => {
+    const done = spawnSync(path, [...SAFE, "-C", folder, ...args], { input, encoding, stdio: ["pipe", output, "pipe"], maxBuffer: 200_000_000, timeout: seconds * 1000, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GIT_PAGER: "cat", LC_ALL: "C" }, windowsHide: true });
     if (done.status === 0) return done.stdout;
     if (ok) return null;
     throw new Error(done.error?.message ?? (done.stderr.toString().trim().split("\n")[0] || `git ${args[0]} failed`));
@@ -99,10 +99,10 @@ export function readChanges(folder, { base, since, staged, seconds } = {}) {
 
 const folders = (path) => { try { return readdirSync(path); } catch { return []; } };
 // Where installed Python packages lie, and for which version. Only read as text.
-function pythonPlaces(root) {
+function pythonPlaces(root, project) {
   const places = [];
   let version = null;
-  for (const at of [process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX, join(root, ".venv"), join(root, "venv"), join(root, "env")].filter(Boolean)) {
+  for (const at of [process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX, join(project, ".venv"), join(project, "venv"), join(project, "env")].filter(Boolean)) {
     for (const lib of ["lib", "lib64"]) for (const name of folders(join(at, lib))) if (/^python3\.\d+$/.test(name) && existsSync(join(at, lib, name, "site-packages"))) { places.push(join(at, lib, name, "site-packages")); version ??= name.slice(6); }
     if (existsSync(join(at, "Lib", "site-packages"))) places.push(join(at, "Lib", "site-packages"));
     try { version ??= /^version(?:_info)?\s*=\s*(3\.\d+)/m.exec(readFileSync(join(at, "pyvenv.cfg"), "utf8"))?.[1] ?? null; } catch { /* no virtual environment */ }
@@ -152,6 +152,28 @@ function copyIndex(git, folder, diffFiles) {
     files.push({ id, target });
   }
   if (!files.length) return;
+  // Budget by bytes, not by file count. Send a single oversized blob straight to disk.
+  const limit = 8_000_000;
+  const ids = files.map(({ id }) => id + "\n").join("");
+  const sizes = git(["cat-file", "--batch-check=%(objectsize)"], { input: ids }).split("\n");
+  let batch = [], bytes = 0;
+  for (const [i, file] of files.entries()) {
+    if (!/^\d+$/.test(sizes[i])) throw new Error("Could not size a staged file");
+    const size = Number(sizes[i]) + 100; // Include the object header and trailing newline.
+    if (size > limit) {
+      mkdirSync(dirname(file.target), { recursive: true });
+      const output = openSync(file.target, "wx");
+      try { git(["cat-file", "blob", file.id], { output }); } finally { closeSync(output); }
+      continue;
+    }
+    if (bytes + size > limit) { writeBatch(git, batch); batch = []; bytes = 0; }
+    batch.push(file);
+    bytes += size;
+  }
+  if (batch.length) writeBatch(git, batch);
+}
+
+function writeBatch(git, files) {
   const input = files.map(({ id }) => id + "\n").join("");
   const data = git(["cat-file", "--batch"], { input, encoding: null });
   let offset = 0;
@@ -185,16 +207,18 @@ async function inspect(changes, root, { online = false, only, fetcher, seconds }
   const counts = (file) => file.status !== "deleted" && !file.binary && !SKIP.test(file.path) && (!only || only(file.path));
   const changed = files.filter(counts).map((file) => ({ path: join(root, file.path), shown: file.path, lines: new Set(file.hunks.flatMap((hunk) => hunk.lines.filter((line) => line.op === "+").map((line) => line.line))) })).filter((file) => file.lines.size && existsSync(file.path) && inside(root, realpathSync(file.path)));
 
-  const places = pythonPlaces(root);
+  // Relative imports and lock files belong to the snapshot. Installed dependencies stay in the project.
+  const installedAt = (folder) => root !== changes.root && inside(root, folder) ? join(changes.root, relative(root, folder)) : folder;
+  const places = pythonPlaces(root, changes.root);
   const python = checkPython(changed.filter((file) => file.shown.endsWith(".py")), root, places, notes, seconds, changes.root);
-  const reader = createReader();
+  const reader = createReader(installedAt);
   const wanted = nodeOf(root);
   const scripts = changed.filter((file) => isScript(file.shown)).map((file) => checkScript(file, reader, { sameNode: !wanted || wanted === process.versions.node.split(".")[0] }));
 
   const site = places.places.map((path) => ({ entries: folders(path) }));
   const added = files.filter((file) => counts(file) && isManifest(file.path)).flatMap((file) => { let after = null; try { after = readFileSync(join(root, file.path), "utf8"); } catch { /* unreadable */ } return addedPackages(file.path, file.status === "added" ? null : changes.before(file.from ?? file.path), after); }).filter((entry, index, all) => all.findIndex((other) => other.name === entry.name && other.ecosystem === entry.ecosystem) === index).slice(0, 200);
   // Also respect untracked private registry settings when checking the index.
-  const open = added.map((entry) => ({ entry, local: seenLocally(entry, root, site), hidden: privateSource(entry, root, homedir()) || (root !== changes.root && privateSource(entry, changes.root, homedir())) }));
+  const open = added.map((entry) => ({ entry, local: seenLocally(entry, root, site, installedAt), hidden: privateSource(entry, root, homedir()) || (root !== changes.root && privateSource(entry, changes.root, homedir())) }));
   const answers = online ? await lookUpAll(open.filter((item) => !item.hidden).map((item) => item.entry), fetcher ? { fetcher } : {}) : [];
   const packages = open.map(({ entry, local, hidden }) => {
     const answer = online && !hidden ? answers.shift() : {};

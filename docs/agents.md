@@ -39,7 +39,7 @@ It reads the change with git and shows: functions and imports that do not exist 
 
 The exit code is 0 when nothing is wrong, 1 when something is, and 2 when it could not run. In the JSON, walk through `problems`: each has a `level`, a `kind`, a place, a `detail` and a `fix`. `notJudged` lists the sentences that nobody checked.
 
-With `--staged`, the check reads the diff from Git's index. For name and package checks it copies indexed sources and metadata to a temporary folder, then removes it. Untracked files and unstaged edits stay out of the check. Local private registry settings still protect package names when you use `--online`.
+With `--staged`, the check reads the diff from Git's index. For name and package checks it copies indexed sources and metadata to a temporary folder in bounded batches, then removes it. Relative imports and lock files use the indexed versions. Installed Node and Python dependencies are still read from the original environment. Local private registry settings still protect package names when you use `--online`.
 
 It starts git and Python, both from outside your folder, and runs no code of your project or of a package. Names are read from the source of the installed packages; without Python 3.10 or newer, Python code is skipped and a note says so.
 

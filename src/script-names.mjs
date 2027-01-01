@@ -93,7 +93,7 @@ function packageEntries(folder, sub, forTypes) {
   return [...new Set(files)].map((path) => resolveFile(join(folder, path))).filter((path) => path && typed(path) === forTypes);
 }
 
-export function createReader() {
+export function createReader(installedAt = (folder) => folder) {
   const cache = new Map();
   const texts = new Map();
   const read = (path) => {
@@ -102,7 +102,7 @@ export function createReader() {
   };
 
   function findPackage(name, from) {
-    for (let at = from; ; at = dirname(at)) {
+    for (let at = installedAt(from); ; at = dirname(at)) {
       const folder = join(at, "node_modules", name);
       if (existsSync(join(folder, "package.json"))) return folder;
       if (at === dirname(at)) return null;

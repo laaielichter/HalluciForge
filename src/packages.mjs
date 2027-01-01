@@ -82,14 +82,14 @@ const text = (path) => { try { return readFileSync(path, "utf8"); } catch { retu
 function upwards(folder, root, visit) { for (let at = folder; ; at = dirname(at)) { const found = visit(at); if (found) return found; if (at === root || at === dirname(at)) return null; } }
 
 // What the project shows about a package without asking anyone: a lock file or an installed copy.
-export function seenLocally(entry, root, siteFolders = []) {
+export function seenLocally(entry, root, siteFolders = [], installedAt = (folder) => folder) {
   const folder = join(root, dirname(entry.path));
   const word = entry.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   if (entry.ecosystem === "npm") return upwards(folder, root, (at) => {
     const lock = json(text(join(at, "package-lock.json")) ?? "");
     if (lock?.packages?.[`node_modules/${entry.name}`]?.integrity) return "in package-lock.json";
     if (new RegExp(`(?:^|\\n)\\s*["']?/?${word}@`).test(text(join(at, "pnpm-lock.yaml")) ?? text(join(at, "yarn.lock")) ?? "")) return "in the lock file";
-    return existsSync(join(at, "node_modules", entry.name, "package.json")) ? "installed" : null;
+    return existsSync(join(installedAt(at), "node_modules", entry.name, "package.json")) ? "installed" : null;
   });
   if (entry.ecosystem === "pypi") {
     const name = same(entry.name);
