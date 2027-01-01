@@ -40,8 +40,40 @@ function tables(source) {
 const lists = (body) => [...body.matchAll(/^\s*["']?([\w.-]+)["']?\s*=\s*\[((?:[^\]"'#]|"[^"\n]*"|'[^'\n]*'|#[^\n]*)*)\]/gm)].map((match) => [match[1], quoted(match[2])]);
 const entries = (body) => [...body.matchAll(/^\s*["']?([\w.-]+)["']?\s*=\s*(.+)$/gm)].map((match) => [match[1], match[2]]);
 
+function npmName(name, range) {
+  const alias = /^npm:(@?[^@]+)/.exec(String(range));
+  if (alias) return alias[1];
+  return /^(?:file|link|workspace|portal|patch|git\S*|https?|github|catalog):|^[\w-]+\/[\w.-]+(?:#|$)/.test(String(range)) ? null : name;
+}
+
+// Read only block mappings at catalog.<package> or catalogs.<group>.<package>.
+function pnpmCatalogs(source) {
+  const names = [], parents = [];
+  let rootIndent;
+  for (const line of source.replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const indent = line.search(/\S/);
+    if (indent < 0 || line[indent] === "#" || /^---(?:\s|$)/.test(line)) continue;
+    rootIndent ??= indent;
+    while (parents.length && parents.at(-1).indent >= indent) parents.pop();
+    if (!parents.length && indent !== rootIndent) continue;
+    const field = /^(?:"([^"]+)"|'([^']+)'|([^"':#\s]+))\s*:(?:\s+(.*))?$/.exec(line.slice(indent).trimEnd());
+    if (!field) continue;
+    const key = field[1] ?? field[2] ?? field[3];
+    const raw = field[4] ?? "";
+    const scalar = /^(?:"([^"]*)"|'([^']*)')\s*(?:#.*)?$/.exec(raw);
+    const value = scalar?.[1] ?? scalar?.[2] ?? raw.split(/(?:^|\s)#/, 1)[0].trim();
+    if (!value && !scalar) { parents.push({ indent, key }); continue; }
+    const depth = parents[0]?.key === "catalog" ? 1 : parents[0]?.key === "catalogs" ? 2 : 0;
+    if (!depth || parents.length !== depth) continue;
+    if (!/^(?:@[\w.-]+\/)?[\w.-]+$/.test(key) || (!scalar && /^(?:[\[{&!]|\*\S|[|>][-+]?\d?$)/.test(value))) continue;
+    names.push(npmName(key, value));
+  }
+  return names;
+}
+
 const READERS = [
-  [/(?:^|\/)package\.json$/, "npm", (source) => { const data = json(source); return data ? ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((key) => Object.entries(data[key] ?? {})).flatMap(([name, range]) => { const alias = /^npm:(@?[^@]+)/.exec(String(range)); return alias ? [alias[1]] : /^(?:file|link|workspace|portal|patch|git\S*|https?|github|catalog):|^[\w-]+\/[\w.-]+(?:#|$)/.test(String(range)) ? [] : [name]; }) : null; }],
+  [/(?:^|\/)pnpm-workspace\.yaml$/, "npm", pnpmCatalogs],
+  [/(?:^|\/)package\.json$/, "npm", (source) => { const data = json(source); return data ? ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"].flatMap((key) => Object.entries(data[key] ?? {})).map(([name, range]) => npmName(name, range)) : null; }],
   [/(?:^|\/)(?:[^/]*requirements[^/]*\.(?:txt|in)|requirements\/[^/]+\.(?:txt|in)|constraints[^/]*\.txt)$/, "pypi", (source) => source.split(/\r?\n/).filter((line) => !/^\s*(?:#|-|$|\.|https?:|git\+)/.test(line)).map(pythonName)],
   [/(?:^|\/)(?:pyproject\.toml|Pipfile)$/, "pypi", (source) => tables(source).flatMap(([head, body]) => {
     if (head === "project") return lists(body).filter(([key]) => key === "dependencies").flatMap(([, list]) => list.map(pythonName));
