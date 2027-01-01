@@ -63,6 +63,29 @@ test("added packages are looked up only when asked, and only the name is sent", 
   assert.ok(asked.every((url) => !url.includes(root) && !/[?&]/.test(url)));
 });
 
+test("check follows new npm dependencies in default and named pnpm catalogs", async (t) => {
+  const root = repository(t, {
+    ".npmrc": "@internal:registry=https://example.invalid/\n",
+    "pnpm-workspace.yaml": "packages:\n  - packages/*\ncatalog:\n  stable: ^1\n",
+    "packages/app/package.json": '{"dependencies":{"stable":"catalog:"}}\n',
+  });
+  put(root, {
+    "packages/app/package.json": '{"dependencies":{"stable":"catalog:","cat-example":"catalog:","other":"catalog:tools"}}\n',
+    "pnpm-workspace.yaml": [
+      "packages:", "  - packages/*", "catalog:", "  stable: ^2", "  cat-example: ^1",
+      "  local: workspace:*", "  '@internal/tool': '1'", "catalogs:", "  tools:", "    other: 'npm:real-example@^2' # alias",
+      "  web:", "    cat-example: ^3", "overrides:", "  unrelated: ^1", "",
+    ].join("\n"),
+  });
+  const asked = [];
+  const fetcher = async (url) => { asked.push(String(url)); return new Response("{}", { status: 404 }); };
+  await checkWork({ folder: root, fetcher });
+  assert.deepEqual(asked, []);
+  const result = await checkWork({ folder: root, online: true, fetcher });
+  assert.deepEqual(asked.map((url) => new URL(url).pathname).sort(), ["/cat-example", "/real-example"]);
+  assert.deepEqual(kinds(result), ["package_does_not_exist", "package_does_not_exist"]);
+});
+
 test("the command has exit codes and four formats, and does not pass on markup", (t) => {
   const root = repository(t, START);
   const run = (args, input = "") => spawnSync(process.execPath, [CLI, "check", root, ...args], { encoding: "utf8", input });
