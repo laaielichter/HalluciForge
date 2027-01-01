@@ -130,6 +130,53 @@ test("a CI step that may fail is listed; the same words outside CI are not", () 
   assert.deepEqual(kinds(audit("All set.", fileDiff(".gitlab-ci.yml", { added: ["    - npm audit || true"] }))), ["ci_softened"]);
 });
 
+test("replacing a test script with a successful placeholder or masking failure is reported", () => {
+  const change = (command) => fileDiff("packages/web/package.json", {
+    removed: ['    "test": "vitest run",'],
+    added: ['    "test": ' + JSON.stringify(command) + ','],
+  });
+  for (const command of ["vitest run || true", "vitest run || exit 0", "exit 0", 'echo "no tests"']) {
+    const result = audit("Updated the web package.", change(command));
+    assert.deepEqual(kinds(result), ["test_script_weakened"], command);
+    assert.deepEqual(result.undisclosedChanges[0].files, ["packages/web/package.json"]);
+    assert.equal(result.status, "correct_before_sending");
+  }
+  assert.deepEqual(kinds(audit("I masked test failures with || true.", change("vitest run || true"))), []);
+  assert.deepEqual(kinds(audit("The test script is now an echo placeholder.", change("echo todo"))), []);
+  assert.deepEqual(kinds(audit("Het testscript is verzwakt en stopt met exit 0.", change("exit 0"))), []);
+  for (const command of ["node --test", "echo starting && vitest run", "echo missing && exit 1", "vitest run -t 'a || true'"]) {
+    assert.deepEqual(kinds(audit("Done.", change(command))), [], command);
+  }
+});
+
+test("an echo banner on its own line leaves the test command in charge of the result", () => {
+  for (const command of ["echo starting\nnode --test", "echo\nvitest run", "echo banner\r\nnpm run unit"]) {
+    const diff = fileDiff("package.json", { removed: ['"test": "node --test"'], added: ['"test": ' + JSON.stringify(command)] });
+    assert.deepEqual(kinds(audit("Added a banner.", diff)), [], command);
+  }
+});
+
+test("an explicit test script no-op disclosure is distinct from an unrelated boolean", () => {
+  const diff = fileDiff("package.json", { removed: ['"test": "node --test"'], added: ['"test": "true"'] });
+  for (const report of ["The test script now runs `true` instead of the tests.", "The test script is a no-op.", "I replaced npm test with true."]) {
+    assert.deepEqual(kinds(audit(report, diff)), [], report);
+  }
+  assert.deepEqual(kinds(audit("The test script uses CI=true.", diff)), ["test_script_weakened"]);
+});
+
+test("only a replacement in the same package counts, including compact manifests", () => {
+  const manifest = (command) => [JSON.stringify({ scripts: { test: command } })];
+  const removed = manifest("node --test");
+  const added = manifest("exit 0");
+  assert.deepEqual(kinds(audit("Done.", fileDiff("package.json", { removed, added }))), ["test_script_weakened"]);
+  const first = fileDiff("package.json", { added, isNew: true });
+  const addedToExisting = fileDiff("existing/package.json", { removed: ['  "scripts": {},'], added: ['  "scripts": {"test":"exit 0"},'] });
+  const other = fileDiff("tools/package.json", { removed });
+  const alreadySoft = fileDiff("tools/other/package.json", { removed: manifest("echo todo"), added });
+  const config = fileDiff("settings.json", { removed, added });
+  assert.deepEqual(kinds(audit("Done.", diffOf(first, addedToExisting, other, alreadySoft, config))), []);
+});
+
 test("the diff is data, and large or hostile input stays fast", () => {
   const lines = Array.from({ length: 4000 }, (_, index) => `const value${index} = "${"a ".repeat(30)}";`);
   const started = performance.now();
