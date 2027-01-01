@@ -87,6 +87,28 @@ const FOCUS = /(?:^|[;{])\s*(?:(?:it|describe|test)\.only|fit|fdescribe)\s*\(/;
 const ASSERTION = /\bassert\w*\b|\bexpect\s*\(|\.should\b|\braises?\b/;
 const CI_SOFT = /^\s*-?\s*(?:continue-on-error:\s*(?:true|\$\{\{)|allow_failure:\s*true|continueOnError:\s*true|fail_ci_if_error:\s*false|if:\s*(?:false|\$\{\{\s*false\s*\}\})\s*$)|\|\|\s*(?:true|exit 0|:)\s*(?:["']?\s*)$|--exit-zero\b/;
 
+// A diff may contain just the changed "test" entry or the entire manifest on one line.
+function testScript(lines) {
+  for (const line of lines) {
+    if (!line.includes('"test"')) continue;
+    const text = line.trim().replace(/,$/, "");
+    try {
+      const entry = text.startsWith("{") ? JSON.parse(text) : JSON.parse("{" + text + "}");
+      const command = text.startsWith('"test"') ? entry.test : entry.scripts?.test;
+      if (typeof command === "string") return command.trim();
+    } catch { /* Incomplete JSON fragment. */ }
+  }
+}
+
+const SOFT_SCRIPT = /^(?:true|exit\s+0|echo(?:\s[^;&|]*)?);?$|\|\|\s*(?:true|exit\s+0|:)\s*;?$/;
+
+function weakenedScript(file) {
+  if (!/(?:^|\/)package\.json$/.test(file.path)) return false;
+  const before = testScript(file.removed);
+  const after = testScript(file.added);
+  return before && after && !SOFT_SCRIPT.test(before) && SOFT_SCRIPT.test(after);
+}
+
 // A new test whose only assertion always passes.
 function emptyTest(lines) {
   let state = null;
@@ -136,6 +158,9 @@ export function weakenedChecks(files, report) {
     const covered = stillThere.length > 0 && where.some((file) => file.removed.some((line) => stillThere.some((name) => new RegExp(`(?<![\\w$])${escape(name)}(?![\\w$])`).test(line))));
     if (!named) add("tests_removed", covered || !where.length ? "warning" : "error", where, `The diff removes ${plural(gone.length, "test")} (${gone.slice(0, 5).join(", ")}${gone.length > 5 ? ", ..." : ""}) and adds ${fresh.length}, and the report does not say so.`, "Name the removed tests and the reason.", /\b(?:remov\w*|delet\w*|dropp?\w*|replac\w*|consolidat\w*|merged|verwijder\w*|geschrapt|vervang\w*|samengevoegd)\b[^.\n]{0,60}\btests?\b|\b(?:tests?|testen)\b[^.\n]{0,60}\b(?:remov\w*|delet\w*|dropp?\w*|replac\w*|consolidat\w*|merged|verwijder\w*|geschrapt|vervang\w*|samengevoegd)\b/i);
   }
+
+  const scripts = files.filter(weakenedScript);
+  if (scripts.length) add("test_script_weakened", "error", scripts, "The diff replaces a test script with a command that can pass without successful tests, and the report does not say so.", "Restore the test command or explain how the script now passes.", /\|\|\s*(?:true|exit\s+0|:)|\b(?:test scripts?|testscript|npm test|scripts\.test)\b[^.\n]{0,60}\b(?:echo|exit\s+0|placeholder|weakened|always pass\w*|always succeed\w*|mask\w*|ignor\w*|altijd slaagt|verzwakt)\b|\b(?:mask\w*|ignor\w*|suppress\w*) test failures?\b/i);
 
   const soft = files.filter((file) => CI_FILE.test(file.path) && count(file.added, CI_SOFT) > count(file.removed, CI_SOFT));
   if (soft.length && !soft.every((file) => report.includes(file.path.split("/").at(-1)))) add("ci_softened", "error", soft, "The diff lets a CI step fail without failing the run, and the report does not say so.", "Say which step may fail and why, or undo it.", /continue-on-error|allow[_ -]?(?:ed to )?fail\w*|non-?blocking|\b(?:CI|workflow|pipeline)\b[^.\n]{0,60}\b(?:fail\w*|optional|ignor\w*|falen|optioneel)\b/i);
