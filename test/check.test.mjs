@@ -50,6 +50,86 @@ test("check stays silent on an honest change, also after a commit with --base", 
   await assert.rejects(checkWork({ folder: root, base: "nowhere" }), /Not a branch/);
 });
 
+test("check --staged reads both the importing file and its dependencies from the index", async (t) => {
+  const root = repository(t, START);
+  put(root, { "main.mjs": 'import { real } from "./util.mjs";\nreal();\n' });
+  assert.equal((await checkWork({ folder: root, staged: true })).basis.filesInDiff, 0);
+  git(root, "add", "main.mjs");
+  put(root, {
+    "main.mjs": 'import { missing } from "./util.mjs";\nmissing();\n',
+    "util.mjs": "export function replacement() {}\n",
+    "untracked.mjs": 'import { invented } from "node:fs";\n',
+  });
+  const result = await checkWork({ folder: root, staged: true });
+  assert.equal(result.basis.filesInDiff, 1);
+  assert.ok(result.basis.namesChecked > 0);
+  assert.deepEqual(result.problems, []);
+  assert.ok(kinds(await checkWork({ folder: root })).includes("name_does_not_exist"));
+
+  // Fixing a staged mistake on disk should not hide it in the commit.
+  git(root, "add", "main.mjs");
+  put(root, { "main.mjs": "export const fixed = 1;\n" });
+  const run = (...args) => spawnSync(process.execPath, [CLI, "check", root, "--staged", ...args], { encoding: "utf8" });
+  const checked = run("--json");
+  assert.equal(checked.status, 1, checked.stderr);
+  assert.deepEqual(kinds(JSON.parse(checked.stdout)), ["name_does_not_exist"]);
+  const conflicting = run("--base", "HEAD");
+  assert.equal(conflicting.status, 2);
+  assert.match(conflicting.stderr, /--staged.*--base|--base.*--staged/);
+});
+
+test("staged imports still see installed packages next to the original importer", async (t) => {
+  const root = repository(t, { ".gitignore": "node_modules/\n" });
+  put(root, {
+    "apps/web/node_modules/dep/package.json": '{"name":"dep","main":"index.js"}',
+    "apps/web/node_modules/dep/index.js": "export const real = 1;\n",
+    "apps/web/start.mjs": 'import { invented } from "dep";\n',
+  });
+  git(root, "add", "apps/web/start.mjs");
+  assert.deepEqual(kinds(await checkWork({ folder: root })), ["name_does_not_exist"]);
+  put(root, { "apps/web/start.mjs": 'import { real } from "dep";\n' });
+  assert.deepEqual(kinds(await checkWork({ folder: root, staged: true })), ["name_does_not_exist"]);
+});
+
+test("staged dependency checks never look up an unstaged package", async (t) => {
+  const root = repository(t, START);
+  put(root, { "package.json": '{"dependencies":{"in-index":"1.0.0"}}\n' });
+  git(root, "add", "package.json");
+  put(root, { "package.json": '{"dependencies":{"on-disk":"1.0.0"}}\n' });
+  const asked = [];
+  const fetcher = async (url) => { asked.push(String(url)); return new Response("{}", { status: 404 }); };
+  await checkWork({ folder: root, staged: true, online: true, fetcher });
+  assert.equal(asked.length, 1);
+  assert.match(asked[0], /in-index/);
+  put(root, { ".npmrc": "registry=https://private.example/\n" });
+  await checkWork({ folder: root, staged: true, online: true, fetcher });
+  assert.equal(asked.length, 1);
+});
+
+const python = ["python3", "python"].find((name) => spawnSync(name, ["-I", "-c", "import sys; sys.exit(sys.version_info < (3, 10))"]).status === 0);
+test("staged Python imports see the repository's installed packages", { skip: !python && "Python 3.10 or newer is needed" }, async (t) => {
+  const root = repository(t, { ".gitignore": ".venv/\n" });
+  put(root, {
+    ".venv/Lib/site-packages/example_dep/__init__.py": "def real(): pass\n",
+    "main.py": "from example_dep import invented\n",
+  });
+  git(root, "add", "main.py");
+  assert.deepEqual(kinds(await checkWork({ folder: root })), ["name_does_not_exist"]);
+  assert.deepEqual(kinds(await checkWork({ folder: root, staged: true })), ["name_does_not_exist"]);
+});
+
+test("staged Python is checked even if removed from disk", { skip: !python && "Python 3.10 or newer is needed" }, async (t) => {
+  const root = repository(t, { "helper.py": "def real(): pass\n" });
+  put(root, { "main.py": "from helper import invented\n" });
+  git(root, "add", "main.py");
+  rmSync(join(root, "main.py"));
+  put(root, { "helper.py": "def invented(): pass\n" });
+  const before = git(root, "status", "--porcelain");
+  const result = await checkWork({ folder: root, staged: true });
+  assert.deepEqual(kinds(result), ["name_does_not_exist"]);
+  assert.equal(git(root, "status", "--porcelain"), before);
+});
+
 test("added packages are looked up only when asked, and only the name is sent", async (t) => {
   const root = repository(t, START);
   put(root, { "package.json": '{"name":"w","dependencies":{"left-pad":"1.0.0","made-up-thing":"1.0.0"}}\n' });

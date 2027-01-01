@@ -32,11 +32,14 @@ It reads the change with git and shows: functions and imports that do not exist 
 | `--report <file>` or `--report -` | The text to check. Without it only the change is checked |
 | `--session <log>` | Also compare with what really ran: logs of Claude Code, Codex, Gemini CLI, Qwen Code, or messages of Anthropic and OpenAI |
 | `--base main` | Everything since the branch left `main`. The default is everything that is not committed |
+| `--staged` | Check only what is ready to commit, including the staged versions of partially edited files. Cannot be combined with `--base` |
 | `--online` | Look up added packages in npm, PyPI, crates.io, RubyGems or Packagist. Only the name is sent. Private registries are never asked. Behind a proxy, set `NODE_USE_ENV_PROXY=1` |
 | `--strict` | Exit with 1 also for things that are only unproven |
 | `--format` | `text`, `json`, `markdown`, `sarif` or `github` |
 
 The exit code is 0 when nothing is wrong, 1 when something is, and 2 when it could not run. In the JSON, walk through `problems`: each has a `level`, a `kind`, a place, a `detail` and a `fix`. `notJudged` lists the sentences that nobody checked.
+
+With `--staged`, the check reads the diff from Git's index. For name and package checks it copies indexed sources and metadata to a temporary folder in bounded batches, then removes it. Relative imports and lock files use the indexed versions. Installed Node and Python dependencies are still read from the original environment. Local private registry settings still protect package names when you use `--online`.
 
 It starts git and Python, both from outside your folder, and runs no code of your project or of a package. Names are read from the source of the installed packages; without Python 3.10 or newer, Python code is skipped and a note says so.
 

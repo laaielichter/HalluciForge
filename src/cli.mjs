@@ -13,7 +13,7 @@ const CHECK_FORMATS = ["text", "json", "markdown", "sarif", "github"];
 const HELP = `halluciforge check | tools | mcp | audit | scan | names | measure | misses | mine | replay | hook | <tool-name>
 Pass JSON arguments via stdin.
 
-  halluciforge check [folder] [--report file] [--session transcript] [--base branch] [--online] [--strict] [--format ${CHECK_FORMATS.join("|")}]
+  halluciforge check [folder] [--report file] [--session transcript] [--base branch | --staged] [--online] [--strict] [--format ${CHECK_FORMATS.join("|")}]
                                                       check the change in a git folder: invented names and packages, weakened
                                                       tests, and a report that says something else. --report - reads standard input
   halluciforge mcp [--tools ${Object.keys(PROFILES).join("|")}]      start the MCP server (stdio)
@@ -101,12 +101,12 @@ async function main() {
     return;
   }
   if (mode === "check") {
-    const { _: [folder = "."], report, session, base, online, strict, json, format = json ? "json" : "text" } = options(rest, { report: "value", session: "value", base: "value", online: "flag", strict: "flag", json: "flag", format: "value" });
+    const { _: [folder = "."], report, session, base, staged, online, strict, json, format = json ? "json" : "text" } = options(rest, { report: "value", session: "value", base: "value", staged: "flag", online: "flag", strict: "flag", json: "flag", format: "value" });
     if (!CHECK_FORMATS.includes(format)) throw new Error(`Unknown format "${format}". Formats: ${CHECK_FORMATS.join(", ")}`);
     const { checkWork, FORMATS: render } = await import("./check.mjs");
     const read = async (file) => (file === "-" ? await stdin() : readFileSync(file, "utf8"));
     const log = session ? (await import("./transcript.mjs")).readTranscript(await read(session), "auto") : undefined;
-    const result = await checkWork({ folder, report: report ? await read(report) : "", session: log, base, online: online || process.env.HALLUCIFORGE_ONLINE === "1" });
+    const result = await checkWork({ folder, report: report ? await read(report) : "", session: log, base, staged, online: online || process.env.HALLUCIFORGE_ONLINE === "1" });
     console.log(render[format](result, manifest.version));
     if (format === "github" && process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${render.markdown(result)}\n`);
     if (result.problems.some((entry) => strict || entry.level === "error")) process.exitCode = 1;

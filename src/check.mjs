@@ -2,8 +2,8 @@ import { auditReport } from "./report-audit.mjs";
 import { inspectWorkspace } from "./workspace.mjs";
 
 // One command for the whole check: what is in the repository, compared with what the report says about it.
-export async function checkWork({ folder = ".", report = "", session, base, online = false, fetcher }) {
-  const work = await inspectWorkspace(folder, { base, online, fetcher });
+export async function checkWork({ folder = ".", report = "", session, base, staged, online = false, fetcher }) {
+  const work = await inspectWorkspace(folder, { base, staged, online, fetcher });
   const text = (report || session?.report || "").slice(0, 40000);
   const records = session?.records.slice(-1000) ?? [];
   // Without the log of the session nothing is known about commands, so their absence proves nothing.
