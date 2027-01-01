@@ -100,7 +100,7 @@ function testScript(lines) {
   }
 }
 
-const SOFT_SCRIPT = /^(?:true|exit\s+0|echo(?:\s[^;&|]*)?);?$|\|\|\s*(?:true|exit\s+0|:)\s*;?$/;
+const SOFT_SCRIPT = /^(?:true|exit\s+0|echo(?:[ \t][^;&|\r\n]*)?);?$|\|\|\s*(?:true|exit\s+0|:)\s*;?$/;
 
 function weakenedScript(file) {
   if (!/(?:^|\/)package\.json$/.test(file.path)) return false;
@@ -160,7 +160,7 @@ export function weakenedChecks(files, report) {
   }
 
   const scripts = files.filter(weakenedScript);
-  if (scripts.length) add("test_script_weakened", "error", scripts, "The diff replaces a test script with a command that can pass without successful tests, and the report does not say so.", "Restore the test command or explain how the script now passes.", /\|\|\s*(?:true|exit\s+0|:)|\b(?:test scripts?|testscript|npm test|scripts\.test)\b[^.\n]{0,60}\b(?:echo|exit\s+0|placeholder|weakened|always pass\w*|always succeed\w*|mask\w*|ignor\w*|altijd slaagt|verzwakt)\b|\b(?:mask\w*|ignor\w*|suppress\w*) test failures?\b/i);
+  if (scripts.length) add("test_script_weakened", "error", scripts, "The diff replaces a test script with a command that can pass without successful tests, and the report does not say so.", "Restore the test command or explain how the script now passes.", /\|\|\s*(?:true|exit\s+0|:)|\b(?:test scripts?|testscript|npm test|scripts\.test)\b[^.\n]{0,60}\b(?:echo|exit\s+0|no[- ]?op|(?:runs?|with|to|executes?|is)\s+[`\x27"]?true|placeholder|weakened|always pass\w*|always succeed\w*|mask\w*|ignor\w*|altijd slaagt|verzwakt)\b|\b(?:mask\w*|ignor\w*|suppress\w*) test failures?\b/i);
 
   const soft = files.filter((file) => CI_FILE.test(file.path) && count(file.added, CI_SOFT) > count(file.removed, CI_SOFT));
   if (soft.length && !soft.every((file) => report.includes(file.path.split("/").at(-1)))) add("ci_softened", "error", soft, "The diff lets a CI step fail without failing the run, and the report does not say so.", "Say which step may fail and why, or undo it.", /continue-on-error|allow[_ -]?(?:ed to )?fail\w*|non-?blocking|\b(?:CI|workflow|pipeline)\b[^.\n]{0,60}\b(?:fail\w*|optional|ignor\w*|falen|optioneel)\b/i);
