@@ -56,6 +56,20 @@ test("a project script that prints a test summary counts as a test run; reading 
   assert.deepEqual(list(audit("Tests pass.", [command("t", "cat old.log", 0, "20 passed in 3.0s")])), ["check_passed:unsupported/no_such_run"]);
 });
 
+test("Bats runs are recognised as tests, and only real runs count", () => {
+  const passOutput = "12 tests, 0 failures\n";
+  const failOutput = "11 tests, 1 failure\n";
+  const tapFail = "1..2\nok 1 first\nnot ok 2 second\n# tests 2\n# pass 1\n# fail 1\n";
+  assert.deepEqual(list(audit("All tests pass.", [command("t", "bats test", 0, passOutput)])), ["check_passed:supported/last_run_passed"]);
+  assert.deepEqual(list(audit("All tests pass.", [command("t", "bats test/unit.bats", 0, passOutput)])), ["check_passed:supported/last_run_passed"]);
+  assert.deepEqual(list(audit("All tests pass.", [command("t", "bats test", 1, failOutput)])), ["check_passed:contradicted/last_run_failed"]);
+  assert.deepEqual(list(audit("All 12 tests pass.", [command("t", "bats test", 1, failOutput)])), ["check_passed:contradicted/last_run_failed"]);
+  const tapPass = "1..12\nok 1 first\n# tests 12\n# pass 12\n# fail 0\n";
+  assert.deepEqual(list(audit("All 13 tests pass.", [command("t", "bats test", 0, tapPass)])), ["check_passed:contradicted/count_differs"]);
+  assert.deepEqual(list(audit("All tests pass.", [command("t", "bats test || true", 0, tapFail)])), ["check_passed:contradicted/last_run_failed"]);
+  assert.deepEqual(list(audit("All tests pass.", [command("t", "grep bats notes.txt", 0, passOutput)])), ["check_passed:unsupported/no_such_run"]);
+});
+
 test("nothing done is not a claim that something was done", () => {
   assert.deepEqual(audit("No production file was committed.", []).claims, []);
   assert.deepEqual(audit("`a.js` was edited for a local check and then restored.", []).claims, []);

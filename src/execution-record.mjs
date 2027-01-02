@@ -1,7 +1,7 @@
 // Reads what an execution record really shows. Exit codes alone are not enough: a pipe reports the
 // exit code of its last command, "|| true" hides a failure, and a green run may have run zero tests.
 
-const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check)|\S*(?:run[_-]?)?tests?\.(?:sh|py|mjs|js|ps1))\b/;
+const TEST = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:-\S+\s+)*(?:test|t)(?::\S+)?|node\s+(?:\S+\s+)*--test|(?:npx\s+)?(?:jest|vitest|mocha|ava|tap|playwright\s+test|cypress\s+run)|pytest|py\.test|(?:python3?|uv\s+run)\s+-m\s+(?:pytest|unittest)|tox|nox|go\s+test|cargo\s+(?:test|nextest)|dotnet\s+test|mvnw?\s+(?:\S+\s+)*(?:test|verify)|gradlew?\s+(?:\S+\s+)*(?:test|check)|rspec|phpunit|ctest|swift\s+test|deno\s+test|bun\s+test|mix\s+test|make\s+(?:test|check)|bats\s+(?:\S+\s+)*(?:test\S*|\S+\.bats)|\S*(?:run[_-]?)?tests?\.(?:sh|py|mjs|js|ps1))\b/;
 const BUILD = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?build(?::\S+)?|(?:npx\s+)?(?:vite|next|webpack|rollup|esbuild|parcel)\s+build|(?:npx\s+)?(?:webpack|rollup|esbuild)\b|go\s+build|cargo\s+(?:build|check)|dotnet\s+build|mvnw?\s+(?:\S+\s+)*(?:package|compile|install)|gradlew?\s+(?:\S+\s+)*(?:build|assemble)|cmake\s+--build|docker\s+(?:buildx\s+)?build|swift\s+build|(?:python3?|uv|hatch|poetry|flutter|zig|bazel|ng|nx|turbo)\s+(?:-m\s+|run\s+)?build|\S*build\.(?:sh|py|mjs|js|ps1)|make(?:\s+(?:all|build))?(?=\s*$)|tsc\s+(?:-b|--build))/;
 const LINT = /\b(?:(?:npx\s+)?prettier\s+--check|black\s+(?:\S+\s+)*--check|gofmt\s+-l|cargo\s+fmt\b.*--check|dotnet\s+format\b.*--verify|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?lint(?::\S+)?|eslint|ruff(?:\s+check)?|flake8|pylint|golangci-lint|cargo\s+clippy|stylelint|rubocop|shellcheck|biome\s+(?:check|lint)|make\s+lint)\b/;
 const TYPES = /\b(?:(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:type-?check|types|tsc)(?::\S+)?|tsc|mypy|pyright|basedpyright|(?:ty|pyrefly)\s+check|vue-tsc|go\s+vet)\b/;
@@ -33,7 +33,7 @@ const TOOL_ACTIONS = {
 };
 
 const FAIL_MARKS = [
-  /^\s*(?:FAIL|FAILED|ERROR)\b/m, /^--- FAIL/m, /\berror TS\d+/, /^error(?:\[E\d+\])?:/m, /\bnpm (?:ERR!|error)\b/, /Traceback \(most recent call last\)/,
+  /^\s*(?:FAIL|FAILED|ERROR)\b/m, /^not ok \d+\b/m, /^--- FAIL/m, /\berror TS\d+/, /^error(?:\[E\d+\])?:/m, /\bnpm (?:ERR!|error)\b/, /Traceback \(most recent call last\)/,
   /\bpanicked at\b/, /\bBUILD FAILED\b/i, /\bcompilation (?:failed|error)/i, /\bfatal:/, /! \[(?:remote )?rejected\]/, /\bSegmentation fault\b/, /✖ [1-9]\d* problems? \((?!0 errors)/, /✖ [1-9]\d* problems?(?! \()/,
   /\bFound [1-9]\d* errors?\b/, /\b[1-9]\d* errors? generated\b/, /\bcommand not found\b/, /\bAssertionError\b/, /\bfailed to (?:push|build|compile|deploy)\b/i,
 ];
