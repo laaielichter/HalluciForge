@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { basename, delimiter, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseDiff } from "./diff-evidence.mjs";
 import { addedPackages, isManifest, lookalike, lookUpAll, privateSource, seenLocally } from "./packages.mjs";
@@ -94,17 +94,60 @@ export function readChanges(folder, { base, since, seconds } = {}) {
 }
 
 const folders = (path) => { try { return readdirSync(path); } catch { return []; } };
+const ENV_DIRS = [".venv", "venv", "env"];
 // Where installed Python packages lie, and for which version. Only read as text.
-function pythonPlaces(root) {
+// For an implicitly discovered local environment, do not follow a directory outside the repository.
+function pythonPlaces(root, environments = [process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX, ...ENV_DIRS.map((name) => join(root, name))], within = null) {
   const places = [];
   let version = null;
-  for (const at of [process.env.VIRTUAL_ENV, process.env.CONDA_PREFIX, join(root, ".venv"), join(root, "venv"), join(root, "env")].filter(Boolean)) {
-    for (const lib of ["lib", "lib64"]) for (const name of folders(join(at, lib))) if (/^python3\.\d+$/.test(name) && existsSync(join(at, lib, name, "site-packages"))) { places.push(join(at, lib, name, "site-packages")); version ??= name.slice(6); }
-    if (existsSync(join(at, "Lib", "site-packages"))) places.push(join(at, "Lib", "site-packages"));
-    try { version ??= /^version(?:_info)?\s*=\s*(3\.\d+)/m.exec(readFileSync(join(at, "pyvenv.cfg"), "utf8"))?.[1] ?? null; } catch { /* no virtual environment */ }
+  const permitted = (path) => {
+    if (!within) return true;
+    try { return inside(within, realpathSync(path)); } catch { return false; }
+  };
+  const add = (path) => {
+    if (!existsSync(path) || !permitted(path)) return false;
+    if (within) {
+      try { if (!statSync(path).isDirectory()) return false; places.push(realpathSync(path)); } catch { return false; }
+    } else places.push(path);
+    return true;
+  };
+  for (const at of environments.filter(Boolean)) {
+    for (const lib of ["lib", "lib64"]) if (permitted(join(at, lib))) for (const name of folders(join(at, lib))) {
+      if (/^python3\.\d+$/.test(name) && add(join(at, lib, name, "site-packages"))) version ??= name.slice(6);
+    }
+    add(join(at, "Lib", "site-packages"));
+    try { if (permitted(join(at, "pyvenv.cfg"))) version ??= /^version(?:_info)?\s*=\s*(3\.\d+)/m.exec(readFileSync(join(at, "pyvenv.cfg"), "utf8"))?.[1] ?? null; } catch { /* no virtual environment */ }
   }
-  try { version ??= /^(3\.\d+)/.exec(readFileSync(join(root, ".python-version"), "utf8").trim())?.[1] ?? null; } catch { /* not named */ }
+  try { if (permitted(join(root, ".python-version"))) version ??= /^(3\.\d+)/.exec(readFileSync(join(root, ".python-version"), "utf8").trim())?.[1] ?? null; } catch { /* not named */ }
   return { places: [...new Set(places)], version };
+}
+
+// A changed file may belong to a project in a subdirectory. Resolve the nearest usable
+// local environment once per directory; without one, keep the original workspace fallback.
+// The interpreter itself still comes from PATH outside the repository in checkPython.
+function pythonPlacesFor(root) {
+  const realRoot = realpathSync(root);
+  const byFolder = new Map();
+  let fallback;
+  return (file) => {
+    const visited = [];
+    let result;
+    for (let at = dirname(file); ; at = dirname(at)) {
+      if (!inside(root, at)) { result = fallback ??= pythonPlaces(root); break; }
+      if (byFolder.has(at)) { result = byFolder.get(at); break; }
+      visited.push(at);
+      for (const name of ENV_DIRS) {
+        const candidate = join(at, name);
+        try { if (!inside(realRoot, realpathSync(candidate))) continue; } catch { continue; }
+        const found = pythonPlaces(at, [candidate], realRoot);
+        if (found.places.length) { result = found; break; }
+      }
+      if (result) break;
+      if (at === root || at === dirname(at)) { result = fallback ??= pythonPlaces(root); break; }
+    }
+    for (const at of visited) byFolder.set(at, result);
+    return result;
+  };
 }
 
 function checkPython(files, root, places, notes, seconds = 60) {
@@ -114,7 +157,7 @@ function checkPython(files, root, places, notes, seconds = 60) {
   const helper = fileURLToPath(new URL("./python-names.py", import.meta.url));
   const request = { files: files.map((file) => ({ path: file.path, shown: file.shown, lines: [...file.lines] })), site: places.places, ownSite: !places.places.length, roots: [root, join(root, "src"), join(root, "lib"), join(root, "python")] };
   // -I and -S: no file of the project and no installed package can take part.
-  const done = spawnSync(path, ["-I", "-S", helper], { input: JSON.stringify(request), encoding: "utf8", cwd: tmpdir(), maxBuffer: 50_000_000, timeout: seconds * 1000, windowsHide: true });
+  const done = spawnSync(path, ["-I", "-S", helper], { input: JSON.stringify(request), encoding: "utf8", cwd: tmpdir(), maxBuffer: 50_000_000, timeout: Math.max(1, Math.floor(seconds * 1000)), windowsHide: true });
   let out = null;
   try { out = JSON.parse(done.stdout); } catch { /* reported below */ }
   if (!out || out.tooOld) { notes.push(out ? `Python ${out.python} is too old to check names in Python code; 3.10 or newer is needed.` : "The check of names in Python code did not finish."); return { problems: [], checked: 0 }; }
@@ -132,27 +175,60 @@ export async function inspectWorkspace(folder, { base, since, online = false, on
   const counts = (file) => file.status !== "deleted" && !file.binary && !SKIP.test(file.path) && (!only || only(file.path));
   const changed = files.filter(counts).map((file) => ({ path: join(root, file.path), shown: file.path, lines: new Set(file.hunks.flatMap((hunk) => hunk.lines.filter((line) => line.op === "+").map((line) => line.line))) })).filter((file) => file.lines.size && existsSync(file.path) && inside(root, realpathSync(file.path)));
 
-  const places = pythonPlaces(root);
-  const python = checkPython(changed.filter((file) => file.shown.endsWith(".py")), root, places, notes, seconds);
+  const placesFor = pythonPlacesFor(root);
+  const groups = new Map();
+  for (const file of changed.filter((file) => file.shown.endsWith(".py"))) {
+    const places = placesFor(file.path);
+    const key = JSON.stringify(places);
+    if (!groups.has(key)) groups.set(key, { places, files: [] });
+    groups.get(key).files.push(file);
+  }
+  const python = [];
+  // Multiple environments must not extend the previous Python timeout into a timeout per group.
+  const deadline = performance.now() + (seconds ?? 60) * 1000;
+  const pending = [...groups.values()];
+  for (const [index, { places, files }] of pending.entries()) {
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) {
+      const count = pending.slice(index).reduce((sum, group) => sum + group.files.length, 0);
+      notes.push(`The Python name check reached its time limit; ${count} file(s) in remaining environments were not checked.`);
+      break;
+    }
+    python.push(checkPython(files, root, places, notes, remaining / 1000));
+  }
   const reader = createReader();
   const wanted = nodeOf(root);
   const scripts = changed.filter((file) => isScript(file.shown)).map((file) => checkScript(file, reader, { sameNode: !wanted || wanted === process.versions.node.split(".")[0] }));
 
-  const site = places.places.map((path) => ({ entries: folders(path) }));
-  const added = files.filter((file) => counts(file) && isManifest(file.path)).flatMap((file) => { let after = null; try { after = readFileSync(join(root, file.path), "utf8"); } catch { /* unreadable */ } return addedPackages(file.path, file.status === "added" ? null : changes.before(file.from ?? file.path), after); }).filter((entry, index, all) => all.findIndex((other) => other.name === entry.name && other.ecosystem === entry.ecosystem) === index).slice(0, 200);
-  const open = added.map((entry) => ({ entry, local: seenLocally(entry, root, site), hidden: privateSource(entry, root, homedir()) }));
-  const answers = online ? await lookUpAll(open.filter((item) => !item.hidden).map((item) => item.entry), fetcher ? { fetcher } : {}) : [];
+  const sites = new Map();
+  const siteFor = (entry) => placesFor(join(root, entry.path)).places.map((path) => {
+    if (!sites.has(path)) sites.set(path, { entries: folders(path) });
+    return sites.get(path);
+  });
+  const packageKey = (entry) => JSON.stringify([entry.ecosystem, entry.ecosystem === "pypi" ? entry.name.toLowerCase().replace(/[-_.]+/g, "-") : entry.name]);
+  // A Python dependency named in two manifests can have different local evidence.
+  // Still ask the public registry at most once per public package, and never for
+  // a name for which any inspected manifest identifies a private source.
+  const added = files.filter((file) => counts(file) && isManifest(file.path)).flatMap((file) => { let after = null; try { after = readFileSync(join(root, file.path), "utf8"); } catch { /* unreadable */ } return addedPackages(file.path, file.status === "added" ? null : changes.before(file.from ?? file.path), after); }).filter((entry, index, all) => all.findIndex((other) => packageKey(other) === packageKey(entry) && (entry.ecosystem !== "pypi" || other.path === entry.path)) === index).slice(0, 200);
+  const open = added.map((entry) => ({ entry, local: seenLocally(entry, root, entry.ecosystem === "pypi" ? siteFor(entry) : []), hidden: privateSource(entry, root, homedir()) }));
+  const privateKeys = new Set(open.filter((item) => item.hidden).map(({ entry }) => packageKey(entry)));
+  const publicEntries = online ? [...new Map(open.filter(({ entry }) => !privateKeys.has(packageKey(entry))).map(({ entry }) => [packageKey(entry), entry])).values()] : [];
+  const answers = online ? await lookUpAll(publicEntries, fetcher ? { fetcher } : {}) : [];
+  const answerByPackage = new Map(publicEntries.map((entry, index) => [packageKey(entry), answers[index]]));
   const packages = open.map(({ entry, local, hidden }) => {
-    const answer = online && !hidden ? answers.shift() : {};
+    const key = packageKey(entry);
+    const privateName = privateKeys.has(key);
+    const answer = online && !privateName ? answerByPackage.get(key) ?? {} : {};
     const like = lookalike(entry.name, entry.ecosystem);
-    const note = answer.note ?? (hidden ? "It comes from a private registry, so it was not looked up." : answer.exists === undefined && like ? `The name is one letter away from the well-known ${like}.` : undefined);
-    return { name: entry.name, path: entry.path, ...(answer.exists !== undefined ? { exists: answer.exists } : local && !like ? { exists: true } : {}), ...(answer.suspicious ? { suspicious: answer.suspicious } : {}), ...(note ? { note } : {}), ...(!answer.exists && like && !hidden ? { like } : {}) };
+    const privateNote = hidden ? "It comes from a private registry, so it was not looked up." : "Another changed manifest uses a private registry for this name, so it was not looked up.";
+    const note = answer.note ?? (privateName ? privateNote : answer.exists === undefined && like ? `The name is one letter away from the well-known ${like}.` : undefined);
+    return { name: entry.name, path: entry.path, ...(answer.exists !== undefined ? { exists: answer.exists } : local && !like ? { exists: true } : {}), ...(answer.suspicious ? { suspicious: answer.suspicious } : {}), ...(note ? { note } : {}), ...(!answer.exists && like && !privateName ? { like } : {}) };
   });
   if (added.length && !online && packages.some((entry) => entry.exists === undefined)) notes.push(`${packages.filter((entry) => entry.exists === undefined).length} added package(s) not looked up: ${packages.filter((entry) => entry.exists === undefined).map((entry) => entry.name).slice(0, 5).join(", ")}. Pass --online to ask the public registry.`);
   return {
     root, from: changes.from, diff: changes.diff, files, hidden: changes.hidden,
-    packages, missingNames: [...python.problems, ...scripts.flatMap((result) => result.problems)].slice(0, 500),
-    checkedNames: python.checked + scripts.reduce((sum, result) => sum + result.checked, 0), notes,
+    packages, missingNames: [...python.flatMap((result) => result.problems), ...scripts.flatMap((result) => result.problems)].slice(0, 500),
+    checkedNames: python.reduce((sum, result) => sum + result.checked, 0) + scripts.reduce((sum, result) => sum + result.checked, 0), notes,
   };
 }
 
