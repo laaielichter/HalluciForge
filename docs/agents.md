@@ -38,7 +38,7 @@ It reads the change with git and shows: functions and imports that do not exist 
 
 The exit code is 0 when nothing is wrong, 1 when something is, and 2 when it could not run. In the JSON, walk through `problems`: each has a `level`, a `kind`, a place, a `detail` and a `fix`. `notJudged` lists the sentences that nobody checked.
 
-It starts git and Python, both from outside your folder, and runs no code of your project or of a package. Names are read from the source of the installed packages; without Python 3.10 or newer, Python code is skipped and a note says so.
+It starts git and Python, both from outside your folder, and runs no code of your project or of a package. Names are read from the source of the installed packages. Each changed Python file or manifest uses its nearest usable local `.venv`, `venv` or `env` (in that order at the same directory), searching up to the repository root. Without one it keeps the workspace's existing environment fallback. Python name checks share one isolated helper process per selected environment within the existing time limit; without Python 3.10 or newer, Python code is skipped and a note says so. A Python dependency declared in different manifests retains each manifest’s local evidence, while public lookups are shared by package name and skipped if a checked manifest identifies that name as private.
 
 ## In GitHub Actions
 
